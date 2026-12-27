@@ -1,61 +1,161 @@
-"""Background analysis worker.
+"""Durable background analysis worker.
 
-A small in-process job queue serviced by a daemon thread. Each analysis is
-dispatched to the worker which opens its OWN DB session (never the request
-session) and calls the analysis service. This keeps HTTP request handlers
-non-blocking while running heavy raster work off the request path.
-
-For a production deployment this would be replaced by a proper task queue
-(Celery/RQ/ARQ) without changing the analysis service.
+The ``analyses`` table IS the queue: a job is a row with status QUEUED.
+Worker threads claim rows with an atomic conditional UPDATE, send heartbeats
+while they run, and a periodic sweep re-queues jobs whose worker vanished
+(crash, redeploy, free-tier sleep). Nothing is lost on restart and it needs
+no extra infrastructure (no Redis / Celery), which keeps hosting free.
+Several processes can share one database safely.
 """
 import logging
+import os
+import socket
 import threading
-from queue import Queue
+import time
+import uuid
+from typing import Callable
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.Analysis import Analysis
-from app.services.analysis_service import run_analysis
+from app.repositories.analysis_repo import AnalysisRepository
 
 log = logging.getLogger("orbitx.worker")
 
-_queue: Queue = Queue()
-_started = False
-_lock = threading.Lock()
+
+def _default_run(db, analysis) -> None:
+    from app.services.analysis_service import run_analysis
+
+    run_analysis(db, analysis)
 
 
-def _worker_loop() -> None:
-    while True:
-        analysis_id = _queue.get()
+class JobRunner:
+    def __init__(
+        self,
+        session_factory=SessionLocal,
+        run_fn: Callable = _default_run,
+        concurrency: int | None = None,
+        poll_seconds: float | None = None,
+        heartbeat_seconds: float | None = None,
+        stale_seconds: float | None = None,
+        max_attempts: int | None = None,
+    ):
+        self.session_factory = session_factory
+        self.run_fn = run_fn
+        self.concurrency = concurrency or settings.worker_concurrency
+        self.poll_seconds = poll_seconds if poll_seconds is not None else settings.worker_poll_seconds
+        self.heartbeat_seconds = heartbeat_seconds or settings.worker_heartbeat_seconds
+        self.stale_seconds = stale_seconds or settings.worker_stale_seconds
+        self.max_attempts = max_attempts or settings.worker_max_attempts
+        self.worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:6]}"
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._last_sweep = 0.0
+
+    # ---- lifecycle ---------------------------------------------------------------
+    def start(self) -> None:
+        self.sweep()
+        for i in range(self.concurrency):
+            t = threading.Thread(target=self._loop, name=f"orbitx-worker-{i}", daemon=True)
+            t.start()
+            self._threads.append(t)
+        log.info("worker %s started with %d thread(s)", self.worker_id, self.concurrency)
+
+    def stop(self, timeout: float = 5.0) -> None:
+        self._stop.set()
+        self._wake.set()
+        for t in self._threads:
+            t.join(timeout)
+
+    def notify(self) -> None:
+        """Wake a sleeping worker right away (called after a job is queued)."""
+        self._wake.set()
+
+    # ---- internals -----------------------------------------------------------------
+    def sweep(self) -> None:
+        db = self.session_factory()
         try:
-            _process(analysis_id)
+            requeued, failed = AnalysisRepository.recover_stale(db, self.stale_seconds, self.max_attempts)
+            if requeued or failed:
+                log.warning("recovered stale analyses: %d re-queued, %d failed", requeued, failed)
         except Exception:  # noqa: BLE001
-            log.exception("unhandled worker error for analysis %s", analysis_id)
+            log.exception("stale-job sweep failed")
         finally:
-            _queue.task_done()
+            db.close()
+        self._last_sweep = time.monotonic()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            if time.monotonic() - self._last_sweep > self.stale_seconds / 2:
+                self.sweep()
+            try:
+                processed = self.run_once()
+            except Exception:  # noqa: BLE001
+                log.exception("worker loop error")
+                processed = False
+            if not processed:
+                self._wake.wait(self.poll_seconds)
+                self._wake.clear()
+
+    def run_once(self) -> bool:
+        """Claim and run one job. Returns False when the queue is empty."""
+        db = self.session_factory()
+        try:
+            analysis_id = AnalysisRepository.claim_next(db, self.worker_id)
+        finally:
+            db.close()
+        if analysis_id is None:
+            return False
+        self._process(analysis_id)
+        return True
+
+    def _process(self, analysis_id: int) -> None:
+        done = threading.Event()
+        hb = threading.Thread(target=self._heartbeat, args=(analysis_id, done), daemon=True)
+        hb.start()
+        db = self.session_factory()
+        try:
+            analysis = db.get(Analysis, analysis_id)
+            if analysis is not None:
+                log.info("running analysis %s (attempt %d)", analysis.analysis_uid, analysis.attempts)
+                self.run_fn(db, analysis)
+        except Exception:  # noqa: BLE001  (status already recorded by run_analysis)
+            log.info("analysis %s ended with an error", analysis_id)
+        finally:
+            done.set()
+            db.close()
+
+    def _heartbeat(self, analysis_id: int, done: threading.Event) -> None:
+        while not done.wait(self.heartbeat_seconds):
+            db = self.session_factory()
+            try:
+                AnalysisRepository.heartbeat(db, analysis_id, self.worker_id)
+            except Exception:  # noqa: BLE001
+                log.exception("heartbeat failed for analysis %s", analysis_id)
+            finally:
+                db.close()
 
 
-def _process(analysis_id: int) -> None:
-    db = SessionLocal()
-    try:
-        analysis = db.get(Analysis, analysis_id)
-        if analysis is None:
-            log.warning("analysis %s not found, skipping", analysis_id)
-            return
-        # The progress callback is only for telemetry; the analysis service
-        # persists stage/progress itself using the same session.
-        run_analysis(db, analysis, progress=lambda p: log.info("analysis %s at %d%%", analysis_id, p))
-    except Exception:  # noqa: BLE001  (already recorded by run_analysis)
-        log.exception("analysis %s failed", analysis_id)
-    finally:
-        db.close()
+runner: JobRunner | None = None
+
+
+def start_worker() -> JobRunner:
+    global runner
+    if runner is None:
+        runner = JobRunner()
+        runner.start()
+    return runner
+
+
+def stop_worker() -> None:
+    global runner
+    if runner is not None:
+        runner.stop()
+        runner = None
 
 
 def submit(analysis_id: int) -> None:
-    """Enqueue an analysis for background processing."""
-    global _started
-    with _lock:
-        if not _started:
-            t = threading.Thread(target=_worker_loop, name="orbitx-worker", daemon=True)
-            t.start()
-            _started = True
-    _queue.put(analysis_id)
+    """The row is already QUEUED in the database; just wake the worker."""
+    if runner is not None:
+        runner.notify()

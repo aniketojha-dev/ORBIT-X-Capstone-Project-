@@ -89,7 +89,7 @@ export default function HistoryPage() {
         <div>
           <h1 className="text-2xl font-bold text-ink">History</h1>
           <p className="text-sm text-muted mt-0.5">
-            {history.length} analysis{history.length !== 1 ? 'es' : ''} in workspace
+            {history.length} {history.length === 1 ? 'analysis' : 'analyses'} in workspace
           </p>
         </div>
       </div>

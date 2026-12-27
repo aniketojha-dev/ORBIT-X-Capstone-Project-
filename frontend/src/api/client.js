@@ -1,5 +1,14 @@
 const TOKEN_KEY = 'orbitx_token'
 
+// Where the API lives. Empty = same origin (Vite dev proxy or a reverse
+// proxy). Set VITE_API_BASE_URL (e.g. https://orbitx-api.example.com) when
+// the frontend and backend are hosted separately.
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+const API_PREFIX = '/api/v1'
+const REQUEST_TIMEOUT_MS = 30000
+
+export const UNAUTHORIZED_EVENT = 'orbitx:unauthorized'
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -13,35 +22,73 @@ export function clearToken() {
 }
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, fields) {
     super(message)
     this.status = status
     this.code = code
+    this.fields = fields || []
   }
+}
+
+function apiUrl(path) {
+  // Accept both "/projects" and "/api/v1/projects" style paths.
+  const clean = path.startsWith(API_PREFIX) ? path.slice(API_PREFIX.length) : path
+  return `${API_ORIGIN}${API_PREFIX}${clean}`
+}
+
+async function rawFetch(path, options = {}) {
+  const headers = { ...(options.headers || {}) }
+  const token = getToken()
+  if (token) headers['Authorization'] = `Bearer ${token}`
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), options.timeout || REQUEST_TIMEOUT_MS)
+  let resp
+  try {
+    resp = await fetch(apiUrl(path), { ...options, headers, signal: controller.signal })
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new ApiError(0, 'TIMEOUT', 'The server took too long to respond. Please try again.')
+    }
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the ORBIT-X server. Check your connection.')
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (resp.status === 401 && token && !path.startsWith('/auth/')) {
+    // Session expired or revoked: sign out everywhere in the app.
+    clearToken()
+    window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+  }
+  return resp
 }
 
 async function request(path, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) }
-  const token = getToken()
-  if (token) headers['Authorization'] = `Bearer ${token}`
-
-  const resp = await fetch(`/api/v1${path}`, {
-    ...options,
-    headers,
-  })
+  const resp = await rawFetch(path, { ...options, headers })
 
   let body = null
   try {
     body = await resp.json()
   } catch {
-    // non-JSON
+    // non-JSON (e.g. proxy error page)
   }
 
   if (!resp.ok) {
     const err = body?.error || {}
-    throw new ApiError(resp.status, err.code || 'ERROR', err.message || resp.statusText)
+    const fallback =
+      resp.status >= 500 ? 'The server had a problem. Please try again shortly.' : resp.statusText || 'Request failed'
+    throw new ApiError(resp.status, err.code || 'ERROR', err.message || fallback, err.fields)
   }
   return body
+}
+
+// Fetch an authenticated image and return an object URL suitable for <img>.
+async function imageUrl(apiPath) {
+  const resp = await rawFetch(apiPath)
+  if (!resp.ok) throw new ApiError(resp.status, 'IMAGE_ERROR', 'Could not load image')
+  const blob = await resp.blob()
+  return URL.createObjectURL(blob)
 }
 
 export const api = {
@@ -50,17 +97,4 @@ export const api = {
   put: (path, data) => request(path, { method: 'PUT', body: JSON.stringify(data) }),
   del: (path) => request(path, { method: 'DELETE' }),
   image: imageUrl,
-}
-
-// Fetch an authenticated image and return an object URL suitable for <img>.
-// `apiPath` is a backend-relative path like `/api/v1/projects/.../images/x.png`.
-async function imageUrl(apiPath) {
-  const path = apiPath.replace(/^\/api\/v1/, '')
-  const headers = {}
-  const token = getToken()
-  if (token) headers['Authorization'] = `Bearer ${token}`
-  const resp = await fetch(`/api/v1${path}`, { headers })
-  if (!resp.ok) throw new ApiError(resp.status, 'ERROR', resp.statusText)
-  const blob = await resp.blob()
-  return URL.createObjectURL(blob)
 }

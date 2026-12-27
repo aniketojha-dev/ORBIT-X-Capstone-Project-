@@ -112,6 +112,7 @@ export default function MapView({
   initialTool = 'rectangle',
   interactive = true,
   mapRef,
+  fitGeometry,
 }) {
   const containerRef = useRef(null)
   const mapInstance = useRef(null)
@@ -140,10 +141,29 @@ export default function MapView({
 
     const onStyleData = () =>
       ensureLayers(map, !!aoiRef.current, (regionsRef.current || []).length > 0)
+    // Re-apply current AOI / regions once the style is ready: they may have
+    // arrived before it finished loading (or a basemap switch reset sources).
+    const applyData = () => {
+      onStyleData()
+      if (aoiRef.current && map.getSource('aoi')) {
+        map.getSource('aoi').setData({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: aoiRef.current }] })
+      }
+      if (regionsRef.current?.length && map.getSource('regions')) {
+        map.getSource('regions').setData({
+          type: 'FeatureCollection',
+          features: regionsRef.current.map((r) => ({
+            type: 'Feature',
+            geometry: r.geometry,
+            properties: { color: colorForScore(r.change_score) },
+          })),
+        })
+      }
+    }
     map.on('load', () => {
       setLoaded(true)
-      onStyleData()
+      applyData()
     })
+    map.on('style.load', () => setTimeout(applyData, 0))
     map.on('styledata', onStyleData)
 
     if (mapRef) mapRef.current = map
@@ -263,6 +283,14 @@ export default function MapView({
     }
   }, [loaded, interactive, setAoiData, onAoiChange])
 
+  // ---- zoom to a geometry (e.g. the analysed AOI) once the map is ready ----
+  useEffect(() => {
+    const map = mapInstance.current
+    if (!map || !loaded || !fitGeometry) return
+    const b = geoToBbox(fitGeometry)
+    if (b) map.fitBounds(b, { padding: 40, duration: 0 })
+  }, [loaded, fitGeometry])
+
   // ---- external commands ----
   const fitAoi = useCallback(() => {
     const map = mapInstance.current
@@ -307,7 +335,7 @@ export default function MapView({
         onFit={fitAoi}
       />}
 
-      {aoi && <AoiHud aoi={aoi} onFit={fitAoi} onClear={clearAoi} compact={!!regions?.length} />}
+      {aoi && drawEnabled && <AoiHud aoi={aoi} onFit={fitAoi} onClear={clearAoi} compact={!!regions?.length} />}
 
       {base === 'imagery' && (
         <div className="absolute bottom-2 left-2 z-10 text-[10px] px-1.5 py-0.5 rounded bg-black/50 text-white/80">

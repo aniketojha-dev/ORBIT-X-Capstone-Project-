@@ -1,64 +1,100 @@
 """ORBIT-X FastAPI application entrypoint."""
 import logging
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import analyses, areas, auth, health, projects, satellite
 from app.core.config import settings
 from app.core.database import init_db
-from app.core.errors import AppError
+from app.core.errors import AppError, RateLimitedError
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("orbitx.api")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    yield
+    if settings.run_worker:
+        from app.workers import start_worker, stop_worker
+
+        start_worker()
+        yield
+        stop_worker()
+    else:
+        yield
 
 
-app = FastAPI(
-    title="ORBIT-X API",
-    version="0.1.0",
-    lifespan=lifespan,
-)
+app = FastAPI(title="ORBIT-X API", version="1.0.0", lifespan=lifespan)
 
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,  # bearer tokens, no cookies
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
+
+
+@app.middleware("http")
+async def request_id_and_headers(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    request.state.request_id = request_id
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
+
+def _error(status: int, code: str, message: str, request: Request, **extra) -> JSONResponse:
+    body = {"success": False, "error": {"code": code, "message": message, **extra}}
+    headers = {"X-Request-ID": getattr(request.state, "request_id", "")}
+    return JSONResponse(status_code=status, content=body, headers=headers)
 
 
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError):
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"success": False, "error": {"code": exc.code, "message": exc.message}},
-    )
+    resp = _error(exc.status_code, exc.code, exc.message, request)
+    if isinstance(exc, RateLimitedError) and isinstance(exc.data, dict) and "retry_after" in exc.data:
+        resp.headers["Retry-After"] = str(exc.data["retry_after"])
+    return resp
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    fields = []
+    for err in exc.errors():
+        loc = [str(p) for p in err.get("loc", []) if p not in ("body", "query", "path")]
+        msg = str(err.get("msg", "Invalid value")).removeprefix("Value error, ")
+        fields.append({"field": ".".join(loc), "message": msg})
+    first = fields[0] if fields else {"field": "", "message": "Invalid request"}
+    message = f"{first['field']}: {first['message']}" if first["field"] else first["message"]
+    return _error(422, "VALIDATION_ERROR", message, request, fields=fields)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(request: Request, exc: StarletteHTTPException):
+    code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 401: "UNAUTHORIZED"}.get(exc.status_code, "HTTP_ERROR")
+    return _error(exc.status_code, code, str(exc.detail), request)
 
 
 @app.exception_handler(Exception)
 async def unhandled_error_handler(request: Request, exc: Exception):
-    import traceback
-
-    logging.getLogger("orbitx.api").error("unhandled error: %s", traceback.format_exc())
-    return JSONResponse(
-        status_code=500,
-        content={"success": False, "error": {"code": "INTERNAL_ERROR", "message": str(exc)}},
-    )
+    rid = getattr(request.state, "request_id", "")
+    log.exception("unhandled error (request %s)", rid)
+    # Never leak internal details to clients.
+    return _error(500, "INTERNAL_ERROR", f"Something went wrong on our side (ref {rid}).", request)
 
 
 prefix = settings.api_prefix
-app.include_router(health.router, prefix=prefix)
-app.include_router(auth.router, prefix=prefix)
-app.include_router(projects.router, prefix=prefix)
-app.include_router(areas.router, prefix=prefix)
-app.include_router(satellite.router, prefix=prefix)
-app.include_router(analyses.router, prefix=prefix)
+for module in (health, auth, projects, areas, satellite, analyses):
+    app.include_router(module.router, prefix=prefix)

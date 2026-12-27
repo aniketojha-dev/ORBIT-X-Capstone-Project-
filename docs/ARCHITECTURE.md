@@ -57,7 +57,11 @@ User 1──* Project 1──* AreaOfInterest 1──* Analysis 1──* ChangeR
 ## Analysis Lifecycle
 
 An analysis is started with `POST /projects/{id}/analyses`, which persists a `QUEUED` row
-and hands the job to a background worker. The API responds `202` immediately.
+and responds `202` immediately. The `analyses` table is the job queue: worker threads claim
+rows with an atomic conditional `UPDATE`, send heartbeats while running, and a periodic sweep
+re-queues jobs whose heartbeat stopped (crash / redeploy) — up to `WORKER_MAX_ATTEMPTS`, then
+`FAILED` with `WORKER_LOST`. Each analysis has a hard time limit (`ANALYSIS_TIMEOUT`). No
+Redis or Celery is needed, and several processes can share one database.
 
 ```mermaid
 stateDiagram-v2
@@ -81,25 +85,28 @@ Each stage updates `status` and `progress`, which the UI polls every few seconds
 
 ### Processing steps
 
-1. **Scene selection** — for each of the before/after targets, search a ±90-day window and
-   pick the nearest scene within the cloud-cover limit.
-2. **Preprocessing** — read bands `B04` (red), `B03` (green), `B02` (blue) and resample
-   them onto a shared `EPSG:4326` grid (capped at 512 px per side).
-3. **Change detection** — compute a per-pixel Euclidean spectral difference, normalise to
-   `0..1`, threshold at `0.12`, and extract connected components (`scikit-image`).
-4. **Region conversion** — each component becomes a geographic bounding-box polygon;
-   pixel area is converted to square metres using a latitude-aware degrees→metres factor
-   (the raster grid is in degrees, not metres). Region severity is the mean normalised
-   difference inside the component.
-5. **Spectral summary** — vegetation / built-up / water proxies and an NDVI-style delta.
-6. **Rendering** — percentile-stretched true-colour composites for before/after, a binary
-   mask, and a translucent red overlay are written to
-   `backend/data/outputs/{analysis_uid}/`.
-7. **Report** — a structured explanation object and Markdown report are generated and
-   stored on the analysis row.
+1. **Scene selection** — user-picked scenes are fetched by id; otherwise scenes within
+   ±`SCENE_SEARCH_WINDOW_DAYS` are ranked by AOI coverage, date distance and cloud cover,
+   preferring the before scene's tile for the after scene. Candidates are read in order until
+   one is at least 60 % clear over the AOI.
+2. **Preprocessing** — `B02 B03 B04 B08 B11 + SCL` (Sentinel-2) or
+   `blue green red nir08 swir16 + qa_pixel` (Landsat 8/9) are warped with `WarpedVRT` onto a
+   shared EPSG:4326 grid near native resolution (capped by `MAX_RASTER_PIXELS`), scaled to
+   surface reflectance, and masked for cloud, shadow, cirrus, snow, saturation and no-data
+   (dilated by one pixel). The analysis fails with `INSUFFICIENT_CLEAR_PIXELS` if under 25 % of
+   the AOI is clear in both scenes.
+3. **Change detection** (`app/geospatial/change_detection.py`) — change-vector magnitude over
+   the five bands; threshold = max(`CHANGE_MIN_MAGNITUDE`, Otsu); 3×3 opening and a minimum
+   mapping unit (`MIN_REGION_AREA_M2`).
+4. **Classification** — NDVI / NDWI / NDBI deltas label pixels and regions (vegetation
+   loss/gain, water gain/loss, built-up change, unclassified).
+5. **Regions** — connected components are vectorised to real outlines (`rasterio.features`),
+   simplified, with latitude-aware areas.
+6. **Rendering** — before/after composites share one contrast stretch; masked pixels are grey.
+7. **Report** — explanation (confidence = data quality) and Markdown report are persisted with
+   all results in a single transaction.
 
-Rendering failures are logged but do not fail the analysis — numeric/text results remain
-valid on their own.
+Rendering failures are logged but do not fail the analysis.
 
 ## Frontend Structure
 
@@ -126,9 +133,10 @@ valid on their own.
 
 ## Configuration & Deployment Notes
 
-- The database defaults to SQLite for zero-infrastructure local runs; the SQLAlchemy URL
-  is configurable via `DATABASE_URL` (PostgreSQL is a drop-in upgrade path).
-- `SECRET_KEY` must be replaced in any non-local environment.
+- The database defaults to SQLite (WAL mode) for zero-infrastructure local runs; set
+  `DATABASE_URL` to a PostgreSQL URL for hosting. Alembic migrations run on startup, and
+  databases created before migrations existed are stamped and upgraded in place.
+- With `APP_ENV=production` the server refuses to start unless `SECRET_KEY` is 32+ characters.
 - Generated imagery is stored on the local filesystem under `backend/data/outputs`; in a
   scaled deployment this would move to object storage.
 - CORS is restricted to the configured frontend origins via `CORS_ORIGINS`.

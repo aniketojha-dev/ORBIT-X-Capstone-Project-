@@ -12,7 +12,7 @@ function Row({ icon, label, value }) {
   )
 }
 
-export default function AnalysisPreview({ aoi, aoiName, beforeDate, afterDate, cloud, source, beforeScene, afterScene, runSegmentation, runObjectDetection }) {
+export default function AnalysisPreview({ aoi, aoiName, beforeDate, afterDate, cloud, source, beforeScene, afterScene }) {
   const area = aoi ? polygonAreaKm2(aoi) : null
   return (
     <div className="card overflow-hidden">
@@ -33,10 +33,8 @@ export default function AnalysisPreview({ aoi, aoiName, beforeDate, afterDate, c
         <Row icon="calendar" label="After" value={afterDate || '—'} />
         <Row icon="cloud" label="Cloud limit" value={cloud != null ? `${cloud}%` : '—'} />
         <Row icon="satellite" label="Source" value={source || '—'} />
-        <Row icon="layers" label="Before scene" value={beforeScene ? beforeScene.scene_id.slice(0, 24) : 'Auto'} />
-        <Row icon="layers" label="After scene" value={afterScene ? afterScene.scene_id.slice(0, 24) : 'Auto'} />
-        <Row icon="target" label="Segmentation" value={runSegmentation ? 'On' : 'Off'} />
-        <Row icon="eye" label="Object detection" value={runObjectDetection ? 'On' : 'Off'} />
+        <Row icon="layers" label="Before scene" value={beforeScene ? beforeScene.scene_id.slice(0, 24) : 'Auto (best match)'} />
+        <Row icon="layers" label="After scene" value={afterScene ? afterScene.scene_id.slice(0, 24) : 'Auto (best match)'} />
       </div>
     </div>
   )

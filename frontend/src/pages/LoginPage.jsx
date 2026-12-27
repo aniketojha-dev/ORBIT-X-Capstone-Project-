@@ -7,7 +7,7 @@ import Icon from '../components/ui/Icon'
 import Alert from '../components/ui/Alert'
 
 export default function LoginPage() {
-  const { login } = useAuth()
+  const { login, sessionExpired } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = location.state?.from?.pathname || '/'
@@ -48,6 +48,7 @@ export default function LoginPage() {
           <h2 className="text-lg font-semibold text-ink mb-1">Welcome back</h2>
           <p className="text-sm text-muted mb-5">Sign in to your workspace</p>
 
+          {!error && sessionExpired && <Alert variant="warning" className="mb-4">Your session expired. Please sign in again.</Alert>}
           {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
 
           <form onSubmit={onSubmit} className="space-y-4">

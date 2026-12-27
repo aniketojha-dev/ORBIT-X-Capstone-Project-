@@ -71,3 +71,18 @@ class ProcessingError(AppError):
 class RateLimitedError(AppError):
     status_code = 429
     code = "RATE_LIMITED"
+
+
+class ValidationAppError(AppError):
+    status_code = 422
+    code = "VALIDATION_ERROR"
+
+
+class InsufficientDataError(AppError):
+    status_code = 422
+    code = "INSUFFICIENT_CLEAR_PIXELS"
+
+
+class AnalysisTimeoutError(AppError):
+    status_code = 504
+    code = "ANALYSIS_TIMEOUT"

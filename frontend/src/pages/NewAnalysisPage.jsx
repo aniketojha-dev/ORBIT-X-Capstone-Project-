@@ -34,6 +34,21 @@ function toDateInput(d) {
   return d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : d
 }
 
+// Must match SCENE_SEARCH_WINDOW_DAYS on the backend (also returned by /satellite/status).
+const DEFAULT_WINDOW_DAYS = 60
+
+function todayIso() {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function dateError(beforeDate, afterDate) {
+  if (!beforeDate || !afterDate) return 'Set both a before and an after date.'
+  if (afterDate <= beforeDate) return 'The after date must be later than the before date.'
+  if (afterDate > todayIso()) return 'The after date cannot be in the future.'
+  if (beforeDate < '2015-07-01') return 'Sentinel-2 imagery starts in mid-2015; pick a later before date.'
+  return ''
+}
+
 function addDays(dateStr, days) {
   const d = new Date(dateStr + 'T00:00:00')
   d.setDate(d.getDate() + days)
@@ -51,8 +66,6 @@ export default function NewAnalysisPage() {
   const [afterDate, setAfterDate] = useState('2024-12-01')
   const [cloud, setCloud] = useState(20)
   const [source, setSource] = useState('sentinel-2')
-  const [runSegmentation, setRunSegmentation] = useState(false)
-  const [runObjectDetection, setRunObjectDetection] = useState(true)
 
   const [providerStatus, setProviderStatus] = useState(null)
   const [beforeScenes, setBeforeScenes] = useState(null) // null = not searched
@@ -78,6 +91,20 @@ export default function NewAnalysisPage() {
   useEffect(() => {
     checkProvider()
   }, [checkProvider])
+
+  // Scene lists depend on sensor, cloud limit and dates: clear them (and any
+  // picked scene) whenever those change so stale picks are never submitted.
+  useEffect(() => {
+    setBeforeScenes(null)
+    setBeforeSceneId('')
+  }, [source, cloud, beforeDate, aoi])
+  useEffect(() => {
+    setAfterScenes(null)
+    setAfterSceneId('')
+  }, [source, cloud, afterDate, aoi])
+
+  const windowDays = providerStatus?.scene_search_window_days || DEFAULT_WINDOW_DAYS
+  const datesInvalid = dateError(beforeDate, afterDate)
 
   const bbox = aoi ? (() => {
     const b = polygonBounds(aoi)
@@ -115,8 +142,8 @@ export default function NewAnalysisPage() {
     try {
       const res = await api.post('/satellite/search', {
         bbox,
-        start_date: addDays(date, -60),
-        end_date: addDays(date, 60),
+        start_date: addDays(date, -windowDays),
+        end_date: [addDays(date, windowDays), todayIso()].sort()[0],
         source,
         max_cloud_cover: cloud,
         limit: 12,
@@ -136,8 +163,12 @@ export default function NewAnalysisPage() {
 
   const beforeScene = beforeScenes?.find((s) => s.scene_id === beforeSceneId)
   const afterScene = afterScenes?.find((s) => s.scene_id === afterSceneId)
+  const sceneOrderError =
+    beforeScene?.datetime && afterScene?.datetime && afterScene.datetime <= beforeScene.datetime
+      ? 'The picked after scene was acquired before the picked before scene.'
+      : ''
 
-  const canAdvance = step === 0 ? !!aoi : step === 1 ? !!bbox : true
+  const canAdvance = step === 0 ? !!aoi : step === 1 ? !!bbox && !datesInvalid && !sceneOrderError : !datesInvalid
 
   const goNext = () => {
     if (!canAdvance) return
@@ -150,6 +181,10 @@ export default function NewAnalysisPage() {
   const goBack = () => setStep((s) => Math.max(0, s - 1))
 
   async function runAnalysis() {
+    if (datesInvalid || sceneOrderError) {
+      toast.error(datesInvalid || sceneOrderError, { title: 'Check the dates' })
+      return
+    }
     setBusy(true)
     try {
       const pid = await ensureProject()
@@ -162,8 +197,6 @@ export default function NewAnalysisPage() {
         max_cloud_cover: cloud,
         before_scene_id: beforeSceneId || undefined,
         after_scene_id: afterSceneId || undefined,
-        run_segmentation: runSegmentation,
-        run_object_detection: runObjectDetection,
       })
       setLastRun(analysis)
       setStep(5)
@@ -217,6 +250,8 @@ export default function NewAnalysisPage() {
               onSearch={searchScenes}
               onPickBefore={pickBefore}
               onPickAfter={pickAfter}
+              dateError={datesInvalid || sceneOrderError}
+              windowDays={windowDays}
             />
           )}
           {step === 2 && (
@@ -225,10 +260,6 @@ export default function NewAnalysisPage() {
               setCloud={setCloud}
               source={source}
               setSource={setSource}
-              runSegmentation={runSegmentation}
-              setRunSegmentation={setRunSegmentation}
-              runObjectDetection={runObjectDetection}
-              setRunObjectDetection={setRunObjectDetection}
             />
           )}
           {step === 3 && (
@@ -241,8 +272,6 @@ export default function NewAnalysisPage() {
               source={source}
               beforeScene={beforeScene}
               afterScene={afterScene}
-              runSegmentation={runSegmentation}
-              runObjectDetection={runObjectDetection}
             />
           )}
           {step === 4 && (
@@ -262,7 +291,7 @@ export default function NewAnalysisPage() {
 
         {/* Right rail: live preview / map on relevant steps */}
         <div className="space-y-6">
-          {step !== 0 && <PreviewCard aoi={aoi} aoiName={aoiName} beforeDate={beforeDate} afterDate={afterDate} cloud={cloud} source={source} beforeScene={beforeScene} afterScene={afterScene} runSegmentation={runSegmentation} runObjectDetection={runObjectDetection} />}
+          {step !== 0 && <PreviewCard aoi={aoi} aoiName={aoiName} beforeDate={beforeDate} afterDate={afterDate} cloud={cloud} source={source} beforeScene={beforeScene} afterScene={afterScene} />}
           {step === 5 && lastRun && (
             <Card title="Submission">
               <div className="space-y-2 text-sm">
@@ -344,16 +373,16 @@ function InfoTips() {
 }
 
 /* ---------------- Step 1: Select Imagery ---------------- */
-function ImageryStep({ beforeDate, afterDate, setBeforeDate, setAfterDate, source, setSource, cloud, setCloud, beforeScenes, afterScenes, searching, searchError, beforeSceneId, afterSceneId, onSearch, onPickBefore, onPickAfter }) {
+function ImageryStep({ beforeDate, afterDate, setBeforeDate, setAfterDate, source, setSource, cloud, setCloud, beforeScenes, afterScenes, searching, searchError, beforeSceneId, afterSceneId, onSearch, onPickBefore, onPickAfter, dateError, windowDays }) {
   return (
     <div className="space-y-4">
-      <Card title="Select Imagery" subtitle="Choose a time window and pick the satellite scenes to compare.">
+      <Card title="Select Imagery" subtitle={`Pick dates, then optionally choose exact scenes. Scenes within ±${windowDays} days of each date are considered; if you don't pick one, the clearest, closest scene is used.`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Before date" hint="Reference (earlier) acquisition">
-            <TextInput type="date" value={beforeDate} onChange={(e) => setBeforeDate(e.target.value)} />
+            <TextInput type="date" value={beforeDate} min="2015-07-01" max={todayIso()} onChange={(e) => setBeforeDate(e.target.value)} />
           </Field>
           <Field label="After date" hint="Later acquisition to compare against">
-            <TextInput type="date" value={afterDate} onChange={(e) => setAfterDate(e.target.value)} />
+            <TextInput type="date" value={afterDate} min="2015-07-01" max={todayIso()} onChange={(e) => setAfterDate(e.target.value)} />
           </Field>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
@@ -374,6 +403,7 @@ function ImageryStep({ beforeDate, afterDate, setBeforeDate, setAfterDate, sourc
             Find after scenes
           </Button>
         </div>
+        {dateError && <Alert variant="warning" className="mt-3">{dateError}</Alert>}
         {searchError && <Alert variant="danger" className="mt-3">{searchError}</Alert>}
       </Card>
 
@@ -434,7 +464,7 @@ function SceneList({ title, scenes, searching, selectedId, onPick, emptyHint, to
 }
 
 /* ---------------- Step 2: Configure ---------------- */
-function ConfigureStep({ cloud, setCloud, source, setSource, runSegmentation, setRunSegmentation, runObjectDetection, setRunObjectDetection }) {
+function ConfigureStep({ cloud, setCloud, source, setSource }) {
   return (
     <Card title="Configure Analysis" subtitle="Tune the change-detection parameters.">
       <div className="space-y-6">
@@ -451,40 +481,13 @@ function ConfigureStep({ cloud, setCloud, source, setSource, runSegmentation, se
             <div className="text-xs text-muted mt-2">Sentinel-2 provides 10m resolution true-color and spectral indices.</div>
           </div>
         </div>
-        <div className="card p-4 space-y-3">
-          <div className="section-label mb-1">Advanced</div>
-          <ToggleRow
-            checked={runSegmentation}
-            onChange={setRunSegmentation}
-            title="Run segmentation"
-            desc="Segment changed regions into discrete objects."
-          />
-          <ToggleRow
-            checked={runObjectDetection}
-            onChange={setRunObjectDetection}
-            title="Object detection"
-            desc="Detect object-level changes within regions."
-          />
+        <div className="card p-4 text-sm text-ink-secondary space-y-1">
+          <div className="section-label mb-1">Method</div>
+          <p>Cloud, shadow and no-data pixels are masked using the sensor's quality band.</p>
+          <p>Change is measured as the surface-reflectance difference across visible, NIR and SWIR bands; changed areas are labelled from NDVI, NDWI and NDBI shifts.</p>
         </div>
       </div>
     </Card>
-  )
-}
-
-function ToggleRow({ checked, onChange, title, desc }) {
-  return (
-    <label className="flex items-start gap-3 py-1 cursor-pointer">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 w-4 h-4 accent-[var(--color-primary)] rounded"
-      />
-      <span>
-        <span className="block text-sm font-medium text-ink">{title}</span>
-        <span className="block text-xs text-muted">{desc}</span>
-      </span>
-    </label>
   )
 }
 

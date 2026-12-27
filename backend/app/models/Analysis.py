@@ -1,4 +1,6 @@
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -40,11 +42,19 @@ class Analysis(Base, TimestampMixin):
     completed_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(nullable=True)
     models: Mapped[str | None] = mapped_column(Text, nullable=True)
+    before_scene_date: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    after_scene_date: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    # Durable job queue bookkeeping
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
     project: Mapped["Project"] = relationship(back_populates="analyses")
     area: Mapped["AreaOfInterest"] = relationship(back_populates="analyses")
     regions: Mapped[list["ChangeRegion"]] = relationship(
-        back_populates="analysis", cascade="all, delete-orphan"
+        back_populates="analysis", cascade="all, delete-orphan", order_by="ChangeRegion.id"
     )
 
 

@@ -50,10 +50,13 @@ the platform:
 - 🗺️ **Interactive AOI drawing** — rectangle / polygon tools powered by MapLibre GL.
 - 🛰️ **Live satellite search** — Sentinel-2 and Landsat scenes via the Planetary Computer
   STAC API, filtered by date window and cloud cover.
-- ⚙️ **Asynchronous analysis pipeline** — background worker with staged progress
+- ⚙️ **Durable analysis queue** — jobs live in the database, survive restarts (heartbeats + automatic re-queue), with staged progress
   (`QUEUED → DOWNLOADING → PREPROCESSING → CHANGE_DETECTION → SPECTRAL_ANALYSIS → RENDERING → REPORT_GENERATION → COMPLETED`).
-- 🧮 **Change detection** — Euclidean spectral difference, thresholding, and connected-
-  component region extraction with **physically meaningful areas (m² / km²)**.
+- 🧮 **Change detection** — change-vector analysis on cloud-masked surface reflectance
+  (blue, green, red, NIR, SWIR-1) with an absolute + Otsu threshold, real region outlines and
+  **physically meaningful areas (m² / km²)**.
+- 🌿 **Real spectral indices** — NDVI, NDWI and NDBI deltas; each region is labelled as
+  vegetation loss/gain, water gain/loss or built-up change.
 - 🖼️ **Rendered output imagery** — true-colour before/after composites, binary change
   mask, and a translucent change overlay.
 - 📊 **Analytics** — change score, changed-area percentage, vegetation / built-up / water
@@ -111,11 +114,11 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the deep dive.
 | --- | --- |
 | Backend framework | FastAPI, Uvicorn |
 | Data & validation | Pydantic v2, pydantic-settings |
-| Persistence | SQLAlchemy 2, SQLite |
-| Auth | PyJWT, passlib (bcrypt) |
-| Geospatial | rasterio, numpy, scikit-image, shapely, geopandas |
+| Persistence | SQLAlchemy 2, Alembic, SQLite (or PostgreSQL) |
+| Auth | PyJWT, bcrypt, in-memory rate limiting |
+| Geospatial | rasterio (WarpedVRT), numpy, scipy, shapely |
 | Imagery | Pillow (PNG rendering) |
-| Satellite data | pystac-client, planetary-computer |
+| Satellite data | Planetary Computer STAC (httpx), planetary-computer signing |
 | Frontend | React 18, React Router 6, Vite 6 |
 | Styling | Tailwind CSS 3 |
 | Maps | MapLibre GL JS |
@@ -211,12 +214,20 @@ Copy `backend/.env.example` to `backend/.env` and adjust as needed:
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `APP_ENV` | Runtime environment | `development` |
-| `SECRET_KEY` | JWT signing key (**change in production**) | `change-me-in-production` |
-| `DATABASE_URL` | SQLAlchemy database URL | `sqlite:///./orbitx.db` |
-| `PLANETARY_COMPUTER_SUBSCRIPTION_KEY` | Optional PC key for reliable downloads | *(empty → anonymous)* |
+| `APP_ENV` | `development` or `production` (production refuses a weak `SECRET_KEY`) | `development` |
+| `SECRET_KEY` | JWT signing key, 32+ random characters in production | `change-me-in-production` |
+| `DATABASE_URL` | SQLite or PostgreSQL URL; migrations run automatically on start | `sqlite:///./orbitx.db` |
+| `PLANETARY_COMPUTER_SUBSCRIPTION_KEY` | Optional PC key | *(empty → anonymous)* |
+| `SCENE_SEARCH_WINDOW_DAYS` | ± days searched around each date (UI uses the same value) | `60` |
 | `MAX_AOI_AREA_SQKM` | Upper bound on AOI area | `100` |
+| `MAX_ANALYSIS_TIME_SECONDS` | Hard time limit per analysis | `900` |
+| `MAX_ACTIVE_ANALYSES_PER_USER` | Concurrent queued/running analyses per user | `3` |
+| `CHANGE_MIN_MAGNITUDE` | Reflectance change floor for "changed" pixels | `0.08` |
+| `RUN_WORKER` | Run the background worker inside the API process | `true` |
 | `CORS_ORIGINS` | Allowed frontend origins | `http://localhost:5173,...` |
+
+Frontend: set `VITE_API_BASE_URL` (see `frontend/.env.example`) when the API is hosted on a
+different origin.
 
 > **Never commit `.env`.** Only `.env.example` belongs in version control.
 
@@ -230,18 +241,21 @@ Base path: `/api/v1`
 | --- | --- | --- |
 | `GET` | `/health` | Service health check |
 | `POST` | `/auth/register` | Create an account, returns JWT |
-| `POST` | `/auth/login` | Authenticate, returns JWT |
+| `POST` | `/auth/login` | Authenticate, returns JWT (rate limited) |
+| `GET` | `/auth/me` | Current user (validates the token) |
 | `GET` | `/projects` | List the user's projects |
 | `POST` | `/projects` | Create a project |
 | `GET` | `/projects/{id}/areas` | List AOIs in a project |
 | `POST` | `/projects/{id}/areas` | Create an AOI (GeoJSON polygon) |
 | `GET` | `/satellite/status` | Satellite provider availability |
-| `POST` | `/satellite/search` | Search scenes by bbox/date/cloud |
+| `POST` | `/satellite/search` | Search scenes by bbox/date/cloud (auth, rate limited) |
 | `POST` | `/projects/{id}/analyses` | Start an analysis (async, `202`) |
-| `GET` | `/projects/{id}/analyses/{uid}/status` | Poll analysis status/progress |
-| `GET` | `/projects/{id}/analyses/{uid}` | Full result payload |
-| `GET` | `/projects/{id}/analyses/{uid}/images/{name}` | Serve output PNG (`before`, `after`, `mask`, `overlay`) |
-| `GET` | `/analyses` | List all analyses for the current user |
+| `GET` | `/analyses/{uid}/status` | Poll analysis status/progress (lightweight) |
+| `GET` | `/analyses/{uid}` | Full result payload |
+| `GET` | `/analyses/{uid}/images/{name}` | Serve output PNG (`before`, `after`, `mask`, `overlay`) |
+| `GET` | `/analyses?limit=&offset=&status=` | Paged summary list for the current user |
+
+Errors always use `{"success": false, "error": {"code", "message", "fields?"}}`.
 
 Full details: [`docs/API.md`](docs/API.md).
 
@@ -249,11 +263,23 @@ Full details: [`docs/API.md`](docs/API.md).
 
 ## Testing
 
-An end-to-end smoke test exercises the golden path — register → project → AOI → live
-satellite search → async analysis → poll to completion → result & image retrieval.
+Offline test suite (no network needed): change detection, sensors/cloud masks, API auth
+and validation, ownership isolation, the durable job queue, the full pipeline with a fake
+catalogue, and database migrations.
 
 ```bash
 cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+GitHub Actions runs the tests and the frontend build on every push and pull request.
+
+An end-to-end smoke test against the **live** Planetary Computer archive exercises the golden
+path — register → project → AOI → satellite search → queued analysis → poll to completion →
+result & image retrieval (start the API first):
+
+```bash
 python smoke_test.py
 ```
 
@@ -264,26 +290,30 @@ A successful run prints `SMOKE TEST PASSED` and verifies all four output images 
 
 ## How an Analysis Runs
 
-1. **Search** — a ±90-day window around each target date is queried; the nearest scenes
-   within the cloud-cover limit are selected.
-2. **Preprocess** — bands `B04/B03/B02` are read and aligned to a shared EPSG:4326 grid.
-3. **Detect** — spectrum-normalised Euclidean difference → threshold mask (`> 0.12`) →
-   connected-component regions (≥ 20 px).
-4. **Analyse** — vegetation / built-up / water proxies and NDVI-style deltas are computed.
-5. **Render** — before, after, mask and overlay PNGs are written under
-   `backend/data/outputs/{analysis_uid}/`.
-6. **Report** — an explanation object and Markdown report are generated and persisted.
-7. **Complete** — status flips to `COMPLETED`; the UI renders results and imagery.
-
----
+1. **Queue** — the analysis is stored as `QUEUED`; a worker claims it atomically and sends
+   heartbeats. If the server restarts mid-job, the job is re-queued automatically.
+2. **Scene selection** — your picked scenes are used as-is; otherwise scenes within ±60 days
+   are ranked by full AOI coverage, date distance and cloud cover (same tile preferred for the
+   after scene). If a scene is too cloudy over the AOI, the next candidate is tried.
+3. **Preprocess** — blue, green, red, NIR, SWIR-1 and the quality band are warped onto one
+   EPSG:4326 grid near native resolution, converted to surface reflectance (including the
+   Sentinel-2 baseline 04.00 offset), and clouds, shadows, snow and no-data are masked.
+4. **Detect** — change-vector magnitude → threshold = max(0.08, Otsu) → speckle removal and a
+   2,000 m² minimum mapping unit → region outlines.
+5. **Analyse** — NDVI / NDWI / NDBI deltas label each region; confidence reflects data quality
+   (clear coverage, cloud, season match).
+6. **Render** — before, after, mask and overlay PNGs (shared contrast stretch, masked pixels in
+   grey) under `backend/data/outputs/{analysis_uid}/`.
+7. **Report** — explanation and Markdown report are saved together with all results in one
+   transaction; status flips to `COMPLETED`.
 
 ## Roadmap
 
 - [ ] Pluggable detection models (segmentation, object detection)
 - [ ] Multi-scene time series and trend analysis
-- [ ] True NDVI / NDWI / NDBI with NIR & SWIR bands
+- [x] True NDVI / NDWI / NDBI with NIR & SWIR bands
 - [ ] Export to GeoTIFF / GeoJSON / PDF reports
-- [ ] PostGIS / PostgreSQL backend for scale
+- [x] PostgreSQL support with Alembic migrations
 - [ ] Scheduled monitoring and change alerts
 
 ---

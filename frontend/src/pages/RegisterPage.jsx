@@ -70,11 +70,12 @@ export default function RegisterPage() {
                 autoComplete="email"
               />
             </Field>
-            <Field label="Password" hint="Minimum 6 characters" required>
+            <Field label="Password" hint="At least 8 characters, mixing letters with numbers or symbols" required>
               <TextInput
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                maxLength={72}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
