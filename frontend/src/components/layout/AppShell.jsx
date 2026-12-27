@@ -247,6 +247,23 @@ export default function AppShell({ children }) {
         </header>
 
         {/* Page content */}
+        {user?.is_demo && (
+          <div className="shrink-0 glass-subtle lg:rounded-xl px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+            <Icon name="info" size={14} className="text-secondary shrink-0" />
+            <span className="flex-1 min-w-[12rem]">
+              You are in the shared demo workspace. Anything you create here is visible to other visitors.
+            </span>
+            <button
+              onClick={() => {
+                logout()
+                navigate('/register')
+              }}
+              className="font-semibold text-secondary hover:text-secondary-hover"
+            >
+              Create your own account →
+            </button>
+          </div>
+        )}
         <main className="flex-1 overflow-y-auto lg:rounded-2xl">{children}</main>
       </div>
     </div>

@@ -86,3 +86,8 @@ class InsufficientDataError(AppError):
 class AnalysisTimeoutError(AppError):
     status_code = 504
     code = "ANALYSIS_TIMEOUT"
+
+
+class ServiceUnavailableError(AppError):
+    status_code = 503
+    code = "SERVICE_UNAVAILABLE"

@@ -50,6 +50,7 @@ class Analysis(Base, TimestampMixin):
     worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    images_ready: Mapped[bool] = mapped_column(default=False, server_default="0")
 
     project: Mapped["Project"] = relationship(back_populates="analyses")
     area: Mapped["AreaOfInterest"] = relationship(back_populates="analyses")

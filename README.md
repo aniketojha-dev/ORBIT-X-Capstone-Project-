@@ -303,9 +303,18 @@ A successful run prints `SMOKE TEST PASSED` and verifies all four output images 
 5. **Analyse** — NDVI / NDWI / NDBI deltas label each region; confidence reflects data quality
    (clear coverage, cloud, season match).
 6. **Render** — before, after, mask and overlay PNGs (shared contrast stretch, masked pixels in
-   grey) under `backend/data/outputs/{analysis_uid}/`.
+   grey), saved through the storage layer: local disk in development, a private Supabase
+   Storage bucket in production.
 7. **Report** — explanation and Markdown report are saved together with all results in one
    transaction; status flips to `COMPLETED`.
+
+## Deployment
+
+ORBIT-X runs entirely on free tiers: the API and worker in a Docker container on
+**Hugging Face Spaces**, Postgres and image storage on **Supabase**, and the frontend on
+**Vercel**, with a one-click public demo. GitHub Actions tests every change, builds and
+boots the Docker image, and redeploys the API when `main` changes.
+Step-by-step guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Roadmap
 
@@ -314,6 +323,7 @@ A successful run prints `SMOKE TEST PASSED` and verifies all four output images 
 - [x] True NDVI / NDWI / NDBI with NIR & SWIR bands
 - [ ] Export to GeoTIFF / GeoJSON / PDF reports
 - [x] PostgreSQL support with Alembic migrations
+- [x] Free cloud deployment with a public demo
 - [ ] Scheduled monitoring and change alerts
 
 ---

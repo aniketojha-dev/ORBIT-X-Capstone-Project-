@@ -155,3 +155,24 @@ def test_unexpected_errors_are_not_leaked(client, setup, monkeypatch):
     db.close()
     st = client.get(f"{API}/analyses/{uid}/status", headers=headers).json()
     assert st["error_code"] == "PROCESSING_FAILED" and "passwd" not in st["error_message"]
+
+
+def test_stale_worker_cannot_overwrite_new_owner(client, setup):
+    """A worker paused past the stale timeout (free hosts freeze idle apps)
+    must not write over the job once another worker has claimed it."""
+    from sqlalchemy import update
+
+    from app.repositories.analysis_repo import OwnershipLostError
+
+    headers, make = setup
+    provider, db, a, uid = make(SCENES)
+    other = SessionLocal()
+    other.execute(update(Analysis).where(Analysis.id == a.id).values(worker_id="new-owner", status="PREPROCESSING"))
+    other.commit()
+    other.close()
+
+    with pytest.raises(OwnershipLostError):
+        analysis_service.run_analysis(db, a)
+    db.close()
+    st = client.get(f"{API}/analyses/{uid}/status", headers=headers).json()
+    assert st["status"] == "PREPROCESSING" and st["error_code"] is None

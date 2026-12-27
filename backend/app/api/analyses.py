@@ -4,17 +4,18 @@ Analyses are addressable directly by their uid (``/analyses/{uid}``); the
 older project-scoped paths are kept for compatibility.
 """
 import json
-from pathlib import Path
+import logging
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_aoi_or_404, get_current_user, get_project_or_404
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.errors import NotFoundError, RateLimitedError
+from app.core.errors import NotFoundError, RateLimitedError, ServiceUnavailableError
 from app.core.rate_limit import limiter
+from app.core.storage import StorageError, get_storage
 from app.models.Analysis import Analysis
 from app.models.User import User
 from app.repositories.analysis_repo import AnalysisRepository
@@ -30,22 +31,16 @@ from app.schemas.analysis import (
 from app.workers import submit
 
 router = APIRouter(tags=["analyses"])
+log = logging.getLogger("orbitx.api.analyses")
 
 _IMAGE_NAMES = ("before.png", "after.png", "mask.png", "overlay.png")
-
-
-def _output_dir(analysis_uid: str) -> Path:
-    return (Path(settings.analysis_output_dir) / analysis_uid).resolve()
 
 
 def _loads(value):
     return json.loads(value) if value else None
 
 
-def _images_out(analysis_uid: str) -> AnalysisImagesOut | None:
-    out_dir = _output_dir(analysis_uid)
-    if not all((out_dir / name).is_file() for name in _IMAGE_NAMES):
-        return None
+def _images_out(analysis_uid: str) -> AnalysisImagesOut:
     base = f"{settings.api_prefix}/analyses/{analysis_uid}/images"
     return AnalysisImagesOut(
         before=f"{base}/before.png", after=f"{base}/after.png",
@@ -101,7 +96,7 @@ def _result_out(a: Analysis) -> AnalysisResultOut:
         report_markdown=a.report_markdown,
         regions=regions,
         models=_loads(a.models),
-        images=_images_out(a.analysis_uid) if a.status == "COMPLETED" else None,
+        images=_images_out(a.analysis_uid) if a.status == "COMPLETED" and a.images_ready else None,
         duration_ms=a.duration_ms,
     )
 
@@ -113,13 +108,17 @@ def _get_owned(db, user: User, analysis_uid: str, *, with_regions=False, project
     return a
 
 
-def _image_response(analysis_uid: str, image_name: str) -> FileResponse:
-    if image_name not in _IMAGE_NAMES:
+def _image_response(analysis: Analysis, image_name: str) -> Response:
+    if image_name not in _IMAGE_NAMES or not analysis.images_ready:
         raise NotFoundError("Image not found", "IMAGE_NOT_FOUND")
-    path = _output_dir(analysis_uid) / image_name
-    if not path.is_file():
+    try:
+        data = get_storage().get(f"{analysis.analysis_uid}/{image_name}")
+    except StorageError as exc:
+        log.warning("image fetch failed: %s", exc)
+        raise ServiceUnavailableError("Image storage is temporarily unavailable.", "STORAGE_UNAVAILABLE") from exc
+    if data is None:
         raise NotFoundError("Image not found", "IMAGE_NOT_FOUND")
-    return FileResponse(str(path), media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(content=data, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
 
 # ---- create ------------------------------------------------------------------------
@@ -182,8 +181,7 @@ def get_analysis_status(analysis_uid: str, user: User = Depends(get_current_user
 @router.get("/analyses/{analysis_uid}/images/{image_name}")
 def get_image(analysis_uid: str, image_name: str, user: User = Depends(get_current_user),
               db: Session = Depends(get_db)):
-    _get_owned(db, user, analysis_uid)
-    return _image_response(analysis_uid, image_name)
+    return _image_response(_get_owned(db, user, analysis_uid), image_name)
 
 
 # ---- project-scoped (compatibility) ---------------------------------------------------
@@ -202,5 +200,4 @@ def get_result(project_id: int, analysis_uid: str, user: User = Depends(get_curr
 @router.get("/projects/{project_id}/analyses/{analysis_uid}/images/{image_name}")
 def get_analysis_image(project_id: int, analysis_uid: str, image_name: str,
                        user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _get_owned(db, user, analysis_uid, project_id=project_id)
-    return _image_response(analysis_uid, image_name)
+    return _image_response(_get_owned(db, user, analysis_uid, project_id=project_id), image_name)

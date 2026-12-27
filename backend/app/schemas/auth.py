@@ -32,6 +32,7 @@ class UserOut(BaseModel):
     id: int
     email: str
     name: str
+    is_demo: bool = False
 
 
 class TokenOut(BaseModel):

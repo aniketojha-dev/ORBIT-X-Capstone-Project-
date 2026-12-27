@@ -72,8 +72,11 @@ export function AuthProvider({ children }) {
     [startSession],
   )
 
+  // Shared public demo account (only offered when the server enables it).
+  const demoLogin = useCallback(async () => startSession(await api.post('/auth/demo')), [startSession])
+
   return (
-    <AuthContext.Provider value={{ user, setUser, getToken, register, login, logout, sessionExpired }}>
+    <AuthContext.Provider value={{ user, setUser, getToken, register, login, demoLogin, logout, sessionExpired }}>
       {children}
     </AuthContext.Provider>
   )

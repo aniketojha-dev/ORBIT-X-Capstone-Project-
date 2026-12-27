@@ -25,5 +25,7 @@ def health():
         "env": settings.app_env,
         "database": "ok" if db_ok else "unreachable",
         "worker": "running" if workers.runner is not None else "disabled",
+        "storage": settings.resolved_storage_backend,
+        "demo": settings.demo_enabled,
     }
     return JSONResponse(body, status_code=200 if db_ok else 503)

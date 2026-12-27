@@ -137,6 +137,16 @@ Rendering failures are logged but do not fail the analysis.
   `DATABASE_URL` to a PostgreSQL URL for hosting. Alembic migrations run on startup, and
   databases created before migrations existed are stamped and upgraded in place.
 - With `APP_ENV=production` the server refuses to start unless `SECRET_KEY` is 32+ characters.
-- Generated imagery is stored on the local filesystem under `backend/data/outputs`; in a
-  scaled deployment this would move to object storage.
+- Generated imagery goes through a small storage layer (`app/core/storage.py`): local disk in
+  development, a private Supabase Storage bucket in production. The API streams images to
+  clients after checking ownership, so the bucket never needs to be public. A boolean
+  `images_ready` column records success, so result reads don't probe storage.
+- Job ownership is re-checked before every status write and before saving results. A worker
+  that was paused past the stale timeout (free hosts freeze idle containers) and whose job
+  was re-queued and claimed elsewhere stops without overwriting the new owner's results.
+- The public demo (`DEMO_ENABLED`) signs visitors into one shared, password-less account
+  through `POST /auth/demo`, which is rate-limited per IP. On startup it seeds an example analysis.
+- Production runs as one Docker container (see `backend/Dockerfile`) behind the platform's
+  proxy; uvicorn trusts `X-Forwarded-For` so rate limits apply per real client.
+  See [DEPLOYMENT.md](DEPLOYMENT.md).
 - CORS is restricted to the configured frontend origins via `CORS_ORIGINS`.

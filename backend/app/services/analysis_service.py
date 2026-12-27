@@ -9,12 +9,12 @@ import datetime as dt
 import logging
 import time
 from datetime import date
-from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
 from app.core.config import settings
+from app.core.storage import get_storage
 from app.core.errors import (
     AnalysisTimeoutError,
     AppError,
@@ -24,7 +24,7 @@ from app.core.errors import (
 from app.geospatial import bbox_from_geojson, detect_change, extract_regions, summarize
 from app.geospatial.raster import Grid, SceneData, make_grid, read_scene
 from app.geospatial.render import render_outputs
-from app.repositories.analysis_repo import AnalysisRepository
+from app.repositories.analysis_repo import AnalysisRepository, OwnershipLostError
 from app.satellite import get_provider
 from app.satellite.sensors import get_sensor
 from app.schemas.satellite import SceneOut
@@ -137,10 +137,6 @@ def _check_deadline(deadline: float) -> None:
         )
 
 
-def _analysis_output_dir(analysis_uid: str) -> Path:
-    return (Path(settings.analysis_output_dir) / analysis_uid).resolve()
-
-
 def run_analysis(db, analysis) -> None:
     start = time.monotonic()
     deadline = start + settings.max_analysis_time_seconds
@@ -209,17 +205,21 @@ def run_analysis(db, analysis) -> None:
         )
 
         stage("RENDERING", 85, "Rendering output imagery")
+        images_ready = False
         try:
-            render_outputs(
+            pngs = render_outputs(
                 before_rgb=np.stack([before_data.bands[b] for b in ("red", "green", "blue")]),
                 after_rgb=np.stack([after_data.bands[b] for b in ("red", "green", "blue")]),
                 mask=result.mask,
                 valid=valid,
-                output_dir=_analysis_output_dir(analysis.analysis_uid),
             )
+            storage = get_storage()
+            for name, data in pngs.items():
+                storage.put(f"{analysis.analysis_uid}/{name}", data, "image/png")
+            images_ready = True
         except Exception:  # noqa: BLE001
             # Imagery is supplementary; numeric results stand on their own.
-            log.exception("output image rendering failed for %s", analysis.analysis_uid)
+            log.exception("output image rendering/upload failed for %s", analysis.analysis_uid)
 
         stage("REPORT_GENERATION", 92, "Writing report")
         models = _models_info(result.threshold, settings.change_min_magnitude)
@@ -245,8 +245,15 @@ def run_analysis(db, analysis) -> None:
             report_markdown=report_md,
             models=models,
             regions=regions,
+            images_ready=images_ready,
         )
 
+    except OwnershipLostError:
+        # Another worker took this job over (we were paused or too slow); it
+        # owns the result now, so write nothing.
+        db.rollback()
+        log.warning("analysis %s was taken over by another worker; dropping this run", analysis.analysis_uid)
+        raise
     except AppError as exc:
         db.rollback()
         AnalysisRepository.fail(db, analysis, exc.code, exc.message)

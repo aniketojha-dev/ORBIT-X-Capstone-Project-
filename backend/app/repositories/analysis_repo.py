@@ -18,6 +18,12 @@ RUNNING_STATUSES = (
 ACTIVE_STATUSES = ("QUEUED", *RUNNING_STATUSES)
 
 
+class OwnershipLostError(RuntimeError):
+    """The job was re-queued and claimed by another worker while this one
+    was paused (e.g. a free host freezing the process). The stale worker must
+    stop and not overwrite the new owner's results."""
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -31,6 +37,16 @@ def _as_aware(value: datetime | None) -> datetime | None:
     if value is not None and value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value
+
+
+def _assert_owner(db, analysis: Analysis) -> None:
+    """Stop if another worker now owns this job. Jobs run outside the worker
+    (tests, scripts) have no worker_id and are never checked."""
+    if analysis.worker_id is None:
+        return
+    current = db.execute(select(Analysis.worker_id).where(Analysis.id == analysis.id)).scalar_one_or_none()
+    if current != analysis.worker_id:
+        raise OwnershipLostError(analysis.analysis_uid)
 
 
 class AnalysisRepository:
@@ -88,6 +104,7 @@ class AnalysisRepository:
     # ---- pipeline updates ------------------------------------------------------
     @staticmethod
     def update_status(db, analysis: Analysis, *, status=None, stage=None, progress=None) -> Analysis:
+        _assert_owner(db, analysis)
         if status is not None:
             analysis.status = status
         if stage is not None:
@@ -109,9 +126,11 @@ class AnalysisRepository:
 
     @staticmethod
     def complete(db, analysis: Analysis, *, change_summary, spectral, explanation, report_markdown,
-                 models, regions) -> Analysis:
+                 models, regions, images_ready: bool = False) -> Analysis:
         """Persist all results and flip to COMPLETED in ONE transaction, so a
         crash can never leave a 'completed' analysis with half its results."""
+        _assert_owner(db, analysis)
+        analysis.images_ready = images_ready
         analysis.change_summary = json.dumps(change_summary)
         analysis.spectral = json.dumps(spectral)
         analysis.explanation = json.dumps(explanation)
@@ -141,6 +160,7 @@ class AnalysisRepository:
 
     @staticmethod
     def fail(db, analysis: Analysis, code: str, message: str) -> Analysis:
+        _assert_owner(db, analysis)
         analysis.status = "FAILED"
         analysis.stage = "Failed"
         analysis.error_code = code

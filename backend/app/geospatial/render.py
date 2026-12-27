@@ -6,7 +6,7 @@
 - ``mask.png``: changed pixels white, unusable (cloud / no data) pixels grey.
 - ``overlay.png``: change as a translucent red highlight over "after".
 """
-from pathlib import Path
+import io
 
 import numpy as np
 from PIL import Image
@@ -38,15 +38,20 @@ def _to_rgb_uint8(rgb: np.ndarray, params, valid: np.ndarray | None) -> np.ndarr
     return out
 
 
+def _png(array: np.ndarray, mode: str) -> bytes:
+    buf = io.BytesIO()
+    Image.fromarray(array, mode=mode).save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 def render_outputs(
     before_rgb: np.ndarray,
     after_rgb: np.ndarray,
     mask: np.ndarray,
-    output_dir: Path,
     valid: np.ndarray | None = None,
-) -> dict[str, Path]:
-    """Render and save all output images. Stacks are [3, H, W] in R, G, B order."""
-    output_dir.mkdir(parents=True, exist_ok=True)
+) -> dict[str, bytes]:
+    """Render all output images as PNG bytes, keyed by file name.
+    Stacks are [3, H, W] in R, G, B order."""
     params = _stretch_params([before_rgb, after_rgb], valid)
     before = _to_rgb_uint8(before_rgb, params, valid)
     after = _to_rgb_uint8(after_rgb, params, valid)
@@ -61,14 +66,9 @@ def render_outputs(
     overlay[changed] = overlay[changed] * 0.35 + np.array([255.0, 0.0, 0.0]) * 0.65
     overlay = np.clip(overlay, 0, 255).astype(np.uint8)
 
-    paths = {
-        "before.png": output_dir / "before.png",
-        "after.png": output_dir / "after.png",
-        "mask.png": output_dir / "mask.png",
-        "overlay.png": output_dir / "overlay.png",
+    return {
+        "before.png": _png(before, "RGB"),
+        "after.png": _png(after, "RGB"),
+        "mask.png": _png(mask_img, "L"),
+        "overlay.png": _png(overlay, "RGB"),
     }
-    Image.fromarray(before, mode="RGB").save(paths["before.png"], format="PNG", optimize=True)
-    Image.fromarray(after, mode="RGB").save(paths["after.png"], format="PNG", optimize=True)
-    Image.fromarray(mask_img, mode="L").save(paths["mask.png"], format="PNG", optimize=True)
-    Image.fromarray(overlay, mode="RGB").save(paths["overlay.png"], format="PNG", optimize=True)
-    return paths

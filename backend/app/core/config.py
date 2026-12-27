@@ -68,20 +68,47 @@ class Settings(BaseSettings):
     # one subfolder per analysis_uid.
     analysis_output_dir: str = "data/outputs"
 
+    # Image storage: "local" (disk), "supabase" (private Supabase Storage
+    # bucket) or "auto" (Supabase when SUPABASE_URL + key are set, else local).
+    # Free hosts wipe local disk on restart, so production should use Supabase.
+    storage_backend: str = "auto"
+    supabase_url: str | None = None
+    supabase_service_key: str | None = None
+    supabase_bucket: str = "analysis-outputs"
+
+    # Public demo: "Try the demo" signs visitors into a shared account that is
+    # seeded with a finished example analysis.
+    demo_enabled: bool = False
+    demo_email: str = "demo@orbitx.dev"
+    demo_name: str = "Demo Explorer"
+    demo_seed: bool = True
+    rate_limit_demo: str = "30/3600"  # demo sign-ins per IP
+
     cors_origins: str = "http://localhost:5173,http://localhost:5174"
 
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
 
+    @property
+    def resolved_storage_backend(self) -> str:
+        backend = self.storage_backend.lower()
+        if backend == "auto":
+            return "supabase" if (self.supabase_url and self.supabase_service_key) else "local"
+        return backend
+
     @model_validator(mode="after")
     def _check_secret(self) -> "Settings":
+        if self.storage_backend.lower() not in ("auto", "local", "supabase"):
+            raise ValueError("STORAGE_BACKEND must be auto, local or supabase")
         if self.is_production:
             if self.secret_key == _DEFAULT_SECRET or len(self.secret_key) < 32:
                 raise ValueError(
                     "SECRET_KEY must be set to a random value of at least 32 characters "
                     "when APP_ENV=production"
                 )
+            if self.resolved_storage_backend == "local":
+                log.warning("Production is using local image storage; images vanish when the host restarts")
         elif self.secret_key == _DEFAULT_SECRET:
             log.warning("Using the default SECRET_KEY; never do this outside local development")
         return self

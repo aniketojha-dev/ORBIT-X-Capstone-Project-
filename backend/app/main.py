@@ -21,6 +21,8 @@ log = logging.getLogger("orbitx.api")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    if settings.demo_enabled and settings.demo_seed:
+        _seed_demo()
     if settings.run_worker:
         from app.workers import start_worker, stop_worker
 
@@ -29,6 +31,19 @@ async def lifespan(app: FastAPI):
         stop_worker()
     else:
         yield
+
+
+def _seed_demo() -> None:
+    from app.core.database import SessionLocal
+    from app.services.demo_service import seed_demo
+
+    db = SessionLocal()
+    try:
+        seed_demo(db)
+    except Exception:  # noqa: BLE001  (the demo must never block startup)
+        log.exception("demo seeding failed")
+    finally:
+        db.close()
 
 
 app = FastAPI(title="ORBIT-X API", version="1.0.0", lifespan=lifespan)

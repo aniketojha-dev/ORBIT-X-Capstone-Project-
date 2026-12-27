@@ -12,8 +12,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -27,11 +27,35 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  docker:
+    # Builds the production image and checks the API boots inside it, so a
+    # broken Dockerfile is caught here instead of on Hugging Face.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: docker build -t orbitx-api backend
+      - name: Boot and health-check
+        run: |
+          docker run -d --name api -p 7860:7860 \
+            -e SECRET_KEY="ci-only-secret-key-not-used-anywhere-else-1234" \
+            -e DEMO_ENABLED=true -e DEMO_SEED=false \
+            orbitx-api
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:7860/api/v1/health; then echo; break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:7860/api/v1/health | grep -q '"database":"ok"'
+          curl -fsS -X POST http://127.0.0.1:7860/api/v1/auth/demo | grep -q access_token
+      - name: Logs on failure
+        if: failure()
+        run: docker logs api || true
