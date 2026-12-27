@@ -36,9 +36,11 @@ ENV APP_ENV=production \
 EXPOSE 10000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"10000\")}/api/v1/health', timeout=4)"
+    CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"10000\")}/api/v1/health/live', timeout=4)"
 
 # --proxy-headers: the platform's proxy passes the real client IP in
 # X-Forwarded-For; without it every visitor would share one rate-limit bucket.
 # One process: the background worker runs as threads inside it.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+# --timeout-graceful-shutdown: on redeploy or sleep the host allows ~30 s;
+# finish open requests and hand running jobs back to the queue within 20 s.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 20 --timeout-keep-alive 30"]

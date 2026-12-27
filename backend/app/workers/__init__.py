@@ -52,6 +52,8 @@ class JobRunner:
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._last_sweep = 0.0
+        self._current: set[int] = set()  # analyses this process is running
+        self._current_lock = threading.Lock()
 
     # ---- lifecycle ---------------------------------------------------------------
     def start(self) -> None:
@@ -65,8 +67,29 @@ class JobRunner:
     def stop(self, timeout: float = 5.0) -> None:
         self._stop.set()
         self._wake.set()
+        self.release_running()
         for t in self._threads:
             t.join(timeout)
+
+    def release_running(self) -> int:
+        """Put jobs this process is still running back in the queue, so a
+        redeploy or free-tier sleep resumes them right after the restart
+        instead of waiting for the stale sweep, without using up a retry.
+        The abandoned thread can no longer save: it no longer owns the job."""
+        with self._current_lock:
+            running = list(self._current)
+        released = 0
+        for analysis_id in running:
+            db = self.session_factory()
+            try:
+                if AnalysisRepository.release(db, analysis_id, self.worker_id):
+                    released += 1
+                    log.warning("released analysis %s back to the queue on shutdown", analysis_id)
+            except Exception:  # noqa: BLE001  (the stale sweep is the fallback)
+                log.exception("could not release analysis %s on shutdown", analysis_id)
+            finally:
+                db.close()
+        return released
 
     def notify(self) -> None:
         """Wake a sleeping worker right away (called after a job is queued)."""
@@ -111,6 +134,15 @@ class JobRunner:
         return True
 
     def _process(self, analysis_id: int) -> None:
+        with self._current_lock:
+            self._current.add(analysis_id)
+        try:
+            self._run_with_heartbeat(analysis_id)
+        finally:
+            with self._current_lock:
+                self._current.discard(analysis_id)
+
+    def _run_with_heartbeat(self, analysis_id: int) -> None:
         done = threading.Event()
         hb = threading.Thread(target=self._heartbeat, args=(analysis_id, done), daemon=True)
         hb.start()
