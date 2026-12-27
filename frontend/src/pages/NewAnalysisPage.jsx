@@ -469,11 +469,11 @@ function ConfigureStep({ cloud, setCloud, source, setSource }) {
     <Card title="Configure Analysis" subtitle="Tune the change-detection parameters.">
       <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="card p-4">
+          <div className="neu-inset-sm rounded-xl p-4">
             <div className="section-label mb-3">Detection</div>
             <Slider label="Cloud cover threshold" value={cloud} unit="%" onChange={setCloud} hint="Scenes above this cloud cover are excluded." />
           </div>
-          <div className="card p-4">
+          <div className="neu-inset-sm rounded-xl p-4">
             <div className="section-label mb-3">Sensor</div>
             <Select value={source} onChange={(e) => setSource(e.target.value)}>
               {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
@@ -481,7 +481,7 @@ function ConfigureStep({ cloud, setCloud, source, setSource }) {
             <div className="text-xs text-muted mt-2">Sentinel-2 provides 10m resolution true-color and spectral indices.</div>
           </div>
         </div>
-        <div className="card p-4 text-sm text-ink-secondary space-y-1">
+        <div className="neu-inset-sm rounded-xl p-4 text-sm text-ink-secondary space-y-1">
           <div className="section-label mb-1">Method</div>
           <p>Cloud, shadow and no-data pixels are masked using the sensor's quality band.</p>
           <p>Change is measured as the surface-reflectance difference across visible, NIR and SWIR bands; changed areas are labelled from NDVI, NDWI and NDBI shifts.</p>
@@ -518,7 +518,7 @@ function RunStep({ ready, providerStatus, checkProvider, busy, onRun, summary })
             {providerStatus?.message || 'Please check the satellite provider configuration.'} Running will fail until the service is reachable.
           </Alert>
         )}
-        <div className="card p-4 space-y-2 text-sm">
+        <div className="neu-inset-sm rounded-xl p-4 space-y-2 text-sm">
           <div className="flex justify-between"><span className="text-muted">AOI</span><span className="text-ink-secondary">{summary.aoiName}</span></div>
           <div className="flex justify-between"><span className="text-muted">Window</span><span className="text-ink-secondary">{summary.beforeDate} → {summary.afterDate}</span></div>
           <div className="flex justify-between"><span className="text-muted">Cloud limit</span><span className="text-ink-secondary">{summary.cloud}%</span></div>

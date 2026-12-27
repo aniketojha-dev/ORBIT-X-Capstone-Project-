@@ -16,11 +16,7 @@ export default function SceneCard({ scene, selected, onSelect, actionLabel = 'Us
       type="button"
       onClick={onSelect}
       aria-pressed={!!selected}
-      className={`w-full text-left rounded-xl border p-3.5 transition-all ${
-        selected
-          ? 'border-primary bg-primary-soft/20 shadow-focus'
-          : 'border-border bg-panel hover:border-border-strong hover:bg-hover'
-      }`}
+      className="tile w-full text-left p-3.5"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">

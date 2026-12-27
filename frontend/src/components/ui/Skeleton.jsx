@@ -1,7 +1,7 @@
 export function Skeleton({ className = '', rounded = true }) {
   return (
     <div
-      className={`bg-hover animate-pulse ${rounded ? 'rounded-md' : ''} ${className}`}
+      className={`bg-white/[0.06] animate-pulse ${rounded ? 'rounded-md' : ''} ${className}`}
       aria-hidden="true"
     />
   )

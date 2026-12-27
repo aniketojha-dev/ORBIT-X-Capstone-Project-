@@ -322,8 +322,8 @@ export default function MapView({
   }
 
   return (
-    <div className="relative w-full overflow-hidden rounded-xl border border-border" style={{ height }}>
-      <div ref={containerRef} className="w-full h-full" />
+    <div className="relative w-full overflow-hidden rounded-xl neu-inset p-[3px]" style={{ height }}>
+      <div ref={containerRef} className="w-full h-full rounded-[0.6rem] overflow-hidden" />
 
       {drawEnabled && interactive && <Toolbar
         tool={tool}
@@ -338,7 +338,7 @@ export default function MapView({
       {aoi && drawEnabled && <AoiHud aoi={aoi} onFit={fitAoi} onClear={clearAoi} compact={!!regions?.length} />}
 
       {base === 'imagery' && (
-        <div className="absolute bottom-2 left-2 z-10 text-[10px] px-1.5 py-0.5 rounded bg-black/50 text-white/80">
+        <div className="absolute bottom-2 left-2 z-10 text-[10px] px-1.5 py-0.5 rounded glass-subtle text-white/80">
           Imagery © Esri
         </div>
       )}
@@ -355,27 +355,25 @@ function Toolbar({ tool, setTool, base, switchBase, hasAoi, onClear, onFit }) {
   return (
     <div className="absolute top-3 left-3 z-10 flex flex-col gap-2">
       {/* Draw tools */}
-      <div className="flex flex-col gap-1 p-1 rounded-lg bg-elevated/95 backdrop-blur border border-border-strong shadow-lg">
+      <div className="flex flex-col gap-1 p-1 rounded-xl glass-strong">
         {tools.map((t) => (
           <Tooltip key={t.id} label={t.label} side="right">
             <button
               onClick={() => setTool(t.id)}
               aria-label={t.label}
               aria-pressed={tool === t.id}
-              className={`p-2 rounded-md transition-colors ${
-                tool === t.id ? 'bg-primary text-primary-contrast' : 'text-ink-secondary hover:text-ink hover:bg-hover'
-              }`}
+              className="icon-btn"
             >
               <Icon name={t.icon} size={17} />
             </button>
           </Tooltip>
         ))}
-        <div className="my-0.5 h-px bg-border" />
+        <div className="my-0.5 h-px bg-white/10" />
         <Tooltip label="Fit to AOI" side="right">
           <button
             onClick={onFit}
             disabled={!hasAoi}
-            className="p-2 rounded-md text-ink-secondary hover:text-ink hover:bg-hover disabled:opacity-40"
+            className="icon-btn disabled:opacity-40 disabled:pointer-events-none"
             aria-label="Fit to AOI"
           >
             <Icon name="target" size={17} />
@@ -385,7 +383,7 @@ function Toolbar({ tool, setTool, base, switchBase, hasAoi, onClear, onFit }) {
           <button
             onClick={onClear}
             disabled={!hasAoi}
-            className="p-2 rounded-md text-ink-secondary hover:text-danger hover:bg-hover disabled:opacity-40"
+            className="icon-btn hover:!text-danger disabled:opacity-40 disabled:pointer-events-none"
             aria-label="Clear AOI"
           >
             <Icon name="trash" size={17} />
@@ -394,7 +392,7 @@ function Toolbar({ tool, setTool, base, switchBase, hasAoi, onClear, onFit }) {
       </div>
 
       {/* Base layer switcher */}
-      <div className="flex flex-col p-1 rounded-lg bg-elevated/95 backdrop-blur border border-border-strong shadow-lg">
+      <div className="flex flex-col p-1 rounded-xl glass-strong">
         {[
           { id: 'imagery', icon: 'satellite', label: 'Satellite' },
           { id: 'streets', icon: 'map', label: 'Streets' },
@@ -407,9 +405,7 @@ function Toolbar({ tool, setTool, base, switchBase, hasAoi, onClear, onFit }) {
                 onClick={() => switchBase(b.id)}
                 aria-label={b.label}
                 aria-pressed={base === b.id}
-                className={`p-2 rounded-md transition-colors ${
-                  base === b.id ? 'bg-secondary text-ink-inverse' : 'text-ink-secondary hover:text-ink hover:bg-hover'
-                }`}
+                className="icon-btn"
               >
                 <Icon name={b.icon} size={17} />
               </button>
@@ -432,10 +428,10 @@ function AoiHud({ aoi, onFit, onClear, compact }) {
           <Icon name="target" size={12} /> AOI
         </span>
         <div className="flex gap-1">
-          <button onClick={onFit} className="p-1 text-muted hover:text-ink" aria-label="Fit">
+          <button onClick={onFit} className="icon-btn p-1" aria-label="Fit">
             <Icon name="target" size={13} />
           </button>
-          <button onClick={onClear} className="p-1 text-muted hover:text-danger" aria-label="Clear">
+          <button onClick={onClear} className="icon-btn p-1 hover:!text-danger" aria-label="Clear">
             <Icon name="trash" size={13} />
           </button>
         </div>

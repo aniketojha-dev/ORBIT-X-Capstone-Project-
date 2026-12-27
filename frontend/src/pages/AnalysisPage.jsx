@@ -332,12 +332,12 @@ function PipelineProgress({ current, progress }) {
           return (
             <li key={step} className="flex items-center gap-2 text-xs">
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center border ${
+                className={`w-7 h-7 rounded-full flex items-center justify-center ${
                   done
-                    ? 'bg-success border-success text-ink-inverse'
+                    ? 'bg-success text-ink-inverse shadow-[0_0_10px_rgb(52_211_153_/_0.6)]'
                     : active
-                    ? 'bg-primary border-primary text-primary-contrast animate-pulse'
-                    : 'border-border-strong text-muted'
+                    ? 'btn-primary !p-0 animate-pulse'
+                    : 'neu-inset-sm text-muted'
                 }`}
               >
                 {done ? <Icon name="check" size={12} strokeWidth={2.5} /> : i + 1}
@@ -530,17 +530,17 @@ function ImageryViewer({ images }) {
           <div className="text-sm text-muted">Output imagery could not be loaded.</div>
         )}
         {urls[active] && (
-          <div className="rounded-xl overflow-hidden border border-border">
+          <div className="rounded-xl overflow-hidden neu-inset p-[3px]">
             <img
               src={urls[active]}
               alt={active}
-              className="w-full h-auto object-contain max-h-[520px] bg-inset"
+              className="w-full h-auto object-contain max-h-[520px] rounded-[0.6rem] bg-inset"
               loading="lazy"
             />
           </div>
         )}
         {!urls[active] && !failed && (
-          <div className="h-64 rounded-xl border border-border bg-inset animate-pulse flex items-center justify-center text-sm text-muted">
+          <div className="h-64 rounded-xl neu-inset animate-pulse flex items-center justify-center text-sm text-muted">
             Loading image…
           </div>
         )}
@@ -641,7 +641,7 @@ function AiSection({ tone, icon, title, items }) {
   if (!items || items.length === 0) return null
   const textClass = { success: 'text-success', primary: 'text-primary', warning: 'text-warning', muted: 'text-muted' }[tone]
   return (
-    <div className="rounded-lg border border-border bg-inset/40 p-4">
+    <div className="rounded-xl neu-inset-sm p-4">
       <div className={`flex items-center gap-2 text-sm font-semibold ${textClass} mb-2`}>
         <Icon name={icon} size={15} /> {title}
         <span className="text-xs text-muted ml-auto">{items.length}</span>
@@ -675,7 +675,7 @@ function RegionTable({ regions }) {
     >
       <div className="-mx-5 overflow-x-auto">
         <table className="w-full">
-          <thead className="border-b border-border bg-inset/40">
+          <thead className="border-b border-border bg-white/[0.02]">
             <tr>
               <th className="table-th">Region</th>
               <th className="table-th">Area</th>
@@ -686,7 +686,7 @@ function RegionTable({ regions }) {
           </thead>
           <tbody className="divide-y divide-border">
             {shown.map((r) => (
-              <tr key={r.region_id} className="hover:bg-hover">
+              <tr key={r.region_id} className="hover:bg-white/[0.04]">
                 <td className="table-td font-mono text-xs">{r.region_id}</td>
                 <td className="table-td">{formatArea(r.area_m2 / 1e6)}</td>
                 <td className="table-td">
@@ -713,7 +713,7 @@ function ScoreBar({ score }) {
   const pct = Math.round(score * 100)
   return (
     <div className="flex items-center gap-2">
-      <span className="w-20 h-1.5 rounded-full bg-inset overflow-hidden">
+      <span className="w-20 h-2 rounded-full neu-inset-sm overflow-hidden">
         <span
           className="block h-full rounded-full"
           style={{ width: `${pct}%`, background: colorForScore(score) }}

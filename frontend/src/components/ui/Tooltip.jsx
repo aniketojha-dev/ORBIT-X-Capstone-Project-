@@ -30,7 +30,7 @@ export default function Tooltip({ label, children, side = 'top' }) {
       {show && label && (
         <span
           role="tooltip"
-          className={`absolute ${position} z-30 whitespace-nowrap rounded-md bg-elevated border border-border-strong px-2.5 py-1.5 text-xs text-ink shadow-lg`}
+          className={`absolute ${position} z-30 whitespace-nowrap rounded-md glass-strong px-2.5 py-1.5 text-xs text-ink`}
         >
           {label}
         </span>

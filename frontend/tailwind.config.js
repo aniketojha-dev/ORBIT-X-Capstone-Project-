@@ -1,56 +1,48 @@
 /** @type {import('tailwindcss').Config} */
+const c = (name) => `rgb(var(--rgb-${name}) / <alpha-value>)`
+
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        root: 'var(--color-bg-root)',
-        base: 'var(--color-bg-base)',
-        panel: 'var(--color-bg-panel)',
-        elevated: 'var(--color-bg-elevated)',
-        hover: 'var(--color-bg-hover)',
-        active: 'var(--color-bg-active)',
-        inset: 'var(--color-bg-inset)',
+        root: c('bg-root'),
+        base: c('bg-base'),
+        panel: c('bg-panel'),
+        elevated: c('bg-elevated'),
+        hover: c('bg-hover'),
+        active: c('bg-active'),
+        inset: c('bg-inset'),
         border: {
-          DEFAULT: 'var(--color-border)',
-          strong: 'var(--color-border-strong)',
-          focus: 'var(--color-border-focus)',
+          // Glass edges: translucent by default, usable with opacity modifiers.
+          DEFAULT: 'rgb(var(--rgb-border) / 0.12)',
+          strong: 'rgb(var(--rgb-border-strong) / 0.22)',
+          focus: c('border-focus'),
         },
         ink: {
-          DEFAULT: 'var(--color-text-primary)',
-          secondary: 'var(--color-text-secondary)',
-          muted: 'var(--color-text-muted)',
-          inverse: 'var(--color-text-inverse)',
+          DEFAULT: c('text-primary'),
+          secondary: c('text-secondary'),
+          muted: c('text-muted'),
+          inverse: c('text-inverse'),
         },
-        muted: 'var(--color-text-muted)',
+        muted: c('text-muted'),
         primary: {
-          DEFAULT: 'var(--color-primary)',
-          hover: 'var(--color-primary-hover)',
-          soft: 'var(--color-primary-soft)',
-          contrast: 'var(--color-primary-contrast)',
+          DEFAULT: c('primary'),
+          hover: c('primary-hover'),
+          soft: c('primary-soft'),
+          contrast: c('primary-contrast'),
         },
         secondary: {
-          DEFAULT: 'var(--color-secondary)',
-          hover: 'var(--color-secondary-hover)',
-          soft: 'var(--color-secondary-soft)',
+          DEFAULT: c('secondary'),
+          hover: c('secondary-hover'),
+          soft: c('secondary-soft'),
         },
-        success: {
-          DEFAULT: 'var(--color-success)',
-          soft: 'var(--color-success-soft)',
-        },
-        warning: {
-          DEFAULT: 'var(--color-warning)',
-          soft: 'var(--color-warning-soft)',
-        },
-        danger: {
-          DEFAULT: 'var(--color-danger)',
-          soft: 'var(--color-danger-soft)',
-        },
-        info: {
-          DEFAULT: 'var(--color-info)',
-          soft: 'var(--color-info-soft)',
-        },
+        violet: c('violet'),
+        success: { DEFAULT: c('success'), soft: c('success-soft') },
+        warning: { DEFAULT: c('warning'), soft: c('warning-soft') },
+        danger: { DEFAULT: c('danger'), soft: c('danger-soft') },
+        info: { DEFAULT: c('info'), soft: c('info-soft') },
       },
       fontFamily: {
         sans: 'var(--font-sans)',
@@ -67,6 +59,12 @@ export default {
         md: 'var(--shadow-md)',
         lg: 'var(--shadow-lg)',
         focus: 'var(--shadow-focus)',
+        glow: 'var(--shadow-glow)',
+        'neu': 'var(--neu-raised)',
+        'neu-sm': 'var(--neu-raised-sm)',
+        'neu-in': 'var(--neu-pressed)',
+        'neu-in-sm': 'var(--neu-pressed-sm)',
+        glass: 'var(--glass-shadow)',
       },
       maxWidth: {
         '8xl': '90rem',

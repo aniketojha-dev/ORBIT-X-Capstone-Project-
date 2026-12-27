@@ -18,12 +18,12 @@ export default function Stepper({ steps, current, onStepClick, clickable = true 
               aria-current={isActive ? 'step' : undefined}
             >
               <span
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold border-2 shrink-0 transition-colors ${
+                className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 transition-[box-shadow,color] ${
                   isDone
-                    ? 'bg-primary border-primary text-primary-contrast'
+                    ? 'btn-primary !p-0'
                     : isActive
-                    ? 'bg-elevated border-primary text-primary'
-                    : 'bg-inset border-border-strong text-muted'
+                    ? 'neu text-primary ring-1 ring-primary/50 shadow-glow'
+                    : 'neu-inset-sm text-muted'
                 }`}
               >
                 {isDone ? <Icon name="check" size={15} strokeWidth={2.5} /> : `0${i + 1}`}
@@ -37,7 +37,7 @@ export default function Stepper({ steps, current, onStepClick, clickable = true 
               </span>
             </button>
             {i < steps.length - 1 && (
-              <div className={`flex-1 h-px mx-3 ${isDone ? 'bg-primary' : 'bg-border-strong'}`} />
+              <div className={`flex-1 h-[3px] mx-3 rounded-full ${isDone ? 'bg-gradient-to-r from-primary to-secondary shadow-[0_0_8px_rgb(45_212_191_/_0.5)]' : 'bg-white/10'}`} />
             )}
           </li>
         )
