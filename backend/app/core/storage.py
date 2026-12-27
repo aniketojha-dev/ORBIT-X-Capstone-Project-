@@ -4,7 +4,7 @@ Two interchangeable backends:
 
 - ``LocalStorage``: files under ``ANALYSIS_OUTPUT_DIR``. Default for local runs.
 - ``SupabaseStorage``: a private bucket in Supabase Storage (free tier). Used
-  in production because free hosts (Hugging Face Spaces, Render, ...) wipe
+  in production because free hosts (Render, Koyeb, ...) wipe
   their local disk on every restart.
 
 Images are always served through the API (which checks ownership), so the

@@ -1,5 +1,5 @@
-# ORBIT-X API image. Built for Hugging Face Spaces (Docker SDK, free CPU tier),
-# but runs anywhere that sets $PORT (Render, Fly.io, Koyeb, a VPS...).
+# ORBIT-X API image. Deployed on Render's free web service (see render.yaml),
+# but runs anywhere that sets $PORT (Koyeb, Fly.io, a VPS, docker run...).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Hugging Face runs containers as uid 1000; use the same user everywhere.
+# Run as an unprivileged user.
 RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 RUN chown app:app /app
@@ -23,15 +23,20 @@ USER app
 
 # Production defaults; secrets (SECRET_KEY, DATABASE_URL, SUPABASE_*) come
 # from the platform's secret settings, never from the image.
+# Memory: the free instance has 512 MB. A 100 km2 analysis peaks near 300 MB;
+# MALLOC_ARENA_MAX stops glibc from giving each reader thread its own heap
+# and GDAL_CACHEMAX caps GDAL's block cache (MB).
 ENV APP_ENV=production \
-    PORT=7860 \
+    PORT=10000 \
     ANALYSIS_OUTPUT_DIR=/tmp/orbitx-outputs \
-    DATABASE_URL=sqlite:////tmp/orbitx.db
+    DATABASE_URL=sqlite:////tmp/orbitx.db \
+    MALLOC_ARENA_MAX=2 \
+    GDAL_CACHEMAX=64
 
-EXPOSE 7860
+EXPOSE 10000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"7860\")}/api/v1/health', timeout=4)"
+    CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"10000\")}/api/v1/health', timeout=4)"
 
 # --proxy-headers: the platform's proxy passes the real client IP in
 # X-Forwarded-For; without it every visitor would share one rate-limit bucket.

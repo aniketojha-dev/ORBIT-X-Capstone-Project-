@@ -148,5 +148,9 @@ Rendering failures are logged but do not fail the analysis.
   through `POST /auth/demo`, which is rate-limited per IP. On startup it seeds an example analysis.
 - Production runs as one Docker container (see `backend/Dockerfile`) behind the platform's
   proxy; uvicorn trusts `X-Forwarded-For` so rate limits apply per real client.
+  It targets Render's free web service (`render.yaml`), which has 512 MB of RAM. Measured
+  peaks: about 190 MB for the demo area and 300 MB for a 100 km² area (the API's maximum).
+  `WORKER_CONCURRENCY=1` keeps analyses from stacking, and the image sets
+  `MALLOC_ARENA_MAX=2` and `GDAL_CACHEMAX=64` to keep memory from creeping up.
   See [DEPLOYMENT.md](DEPLOYMENT.md).
 - CORS is restricted to the configured frontend origins via `CORS_ORIGINS`.

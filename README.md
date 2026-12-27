@@ -310,10 +310,11 @@ A successful run prints `SMOKE TEST PASSED` and verifies all four output images 
 
 ## Deployment
 
-ORBIT-X runs entirely on free tiers: the API and worker in a Docker container on
-**Hugging Face Spaces**, Postgres and image storage on **Supabase**, and the frontend on
-**Vercel**, with a one-click public demo. GitHub Actions tests every change, builds and
-boots the Docker image, and redeploys the API when `main` changes.
+ORBIT-X runs entirely on free tiers: the API and worker in a Docker container on a
+**Render** free web service (defined in [render.yaml](render.yaml)), Postgres and image
+storage on **Supabase**, and the frontend on **Vercel**, with a one-click public demo.
+GitHub Actions tests every change and builds and boots the Docker image; Render redeploys
+the API once CI passes on `main`.
 Step-by-step guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Roadmap

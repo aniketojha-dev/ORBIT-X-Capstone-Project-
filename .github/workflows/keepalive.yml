@@ -1,9 +1,10 @@
 name: Keep demo awake
 
-# Free tiers go idle: Hugging Face Spaces sleep after ~48 h without visits and
-# Supabase pauses free projects after ~7 days without activity. A health check
-# every 12 hours touches both (it queries the database).
-# Setup: repository variable API_URL, e.g. https://your-user-orbitx-api.hf.space
+# Supabase pauses free projects after ~7 days without database activity. The
+# API's health check queries the database, so pinging it every 12 hours keeps
+# the project active (and wakes the Render service, which sleeps after 15 min
+# idle; it does not try to keep Render awake around the clock).
+# Setup: repository variable API_URL, e.g. https://orbitx-api.onrender.com
 # Note: GitHub pauses scheduled workflows after 60 days without repo activity.
 
 on:
