@@ -89,7 +89,7 @@ export default function HistoryPage() {
         <div>
           <h1 className="text-2xl font-bold text-ink">History</h1>
           <p className="text-sm text-muted mt-0.5">
-            {history.length} analysis{history.length !== 1 ? 'es' : ''} in workspace
+            {history.length} {history.length === 1 ? 'analysis' : 'analyses'} in workspace
           </p>
         </div>
       </div>
@@ -118,7 +118,7 @@ export default function HistoryPage() {
           </Select>
           <button
             onClick={() => setSortDir((d) => (d === 'newest' ? 'oldest' : 'newest'))}
-            className="flex items-center gap-1.5 text-sm text-muted hover:text-ink transition-colors px-3 py-2 rounded-md hover:bg-hover"
+            className="flex items-center gap-1.5 text-sm text-muted hover:text-ink transition-colors px-3 py-2 rounded-md hover:bg-white/[0.04]"
           >
             <Icon name={sortDir === 'newest' ? 'chevronDown' : 'chevronUp'} size={14} />
             {sortDir === 'newest' ? 'Newest first' : 'Oldest first'}
@@ -149,7 +149,7 @@ export default function HistoryPage() {
         <Card bodyClassName="p-0">
           <div className="-mx-0 overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-border bg-inset/40">
+              <thead className="border-b border-border bg-white/[0.02]">
                 <tr>
                   <th className="table-th">Analysis</th>
                   <th className="table-th">Window</th>
@@ -161,7 +161,7 @@ export default function HistoryPage() {
               </thead>
               <tbody className="divide-y divide-border">
                 {filtered.map((a) => (
-                  <tr key={a.analysis_id} className="hover:bg-hover/50 transition-colors">
+                  <tr key={a.analysis_id} className="hover:bg-white/[0.03] transition-colors">
                     <td className="table-td font-mono text-xs max-w-[200px] truncate">{a.analysis_id}</td>
                     <td className="table-td text-xs text-ink-secondary">
                       {a.before_date || '—'} → {a.after_date || '—'}

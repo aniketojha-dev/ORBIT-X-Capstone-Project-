@@ -26,7 +26,7 @@ export default function Dropdown({ trigger, children, align = 'right', width = '
       <div onClick={() => setOpen((o) => !o)}>{trigger}</div>
       {open && (
         <div
-          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-2 ${width} card-elevated shadow-lg z-40 py-1.5`}
+          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-2 ${width} card-elevated shadow-lg z-40 py-1.5 animate-[fadeIn_.15s_ease]`}
           onClick={() => setOpen(false)}
         >
           {children}
@@ -40,8 +40,8 @@ export function DropdownItem({ icon, children, danger, onClick, ...props }) {
   return (
     <button
       onClick={onClick}
-      className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2.5 transition-colors ${
-        danger ? 'text-danger hover:bg-danger-soft/40' : 'text-ink-secondary hover:text-ink hover:bg-hover'
+      className={`w-[calc(100%-0.75rem)] mx-1.5 rounded-md text-left px-3 py-2 text-sm flex items-center gap-2.5 transition-colors ${
+        danger ? 'text-danger hover:bg-danger/10' : 'text-ink-secondary hover:text-ink hover:bg-white/[0.05]'
       }`}
       {...props}
     >

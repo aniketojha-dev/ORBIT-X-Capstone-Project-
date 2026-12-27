@@ -30,20 +30,20 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-root px-4 animate-[fadeInUp_.35s_ease]">
+    <div className="relative min-h-screen flex items-center justify-center px-4 animate-[fadeInUp_.35s_ease]">
       <div className="w-full max-w-md">
         {/* Brand */}
         <div className="flex items-center gap-3 mb-8">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-lg">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-glow ring-4 ring-white/5">
             <Icon name="satellite" size={24} className="text-ink-inverse" strokeWidth={1.6} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-ink tracking-tight">ORBIT-X</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-gradient">ORBIT-X</h1>
             <p className="text-xs text-muted uppercase tracking-[0.16em] font-medium">AI Satellite Intelligence</p>
           </div>
         </div>
 
-        <div className="card p-6">
+        <div className="card-elevated p-7 sm:p-8">
           <h2 className="text-lg font-semibold text-ink mb-1">Create account</h2>
           <p className="text-sm text-muted mb-5">Start monitoring change on Earth</p>
 
@@ -70,11 +70,12 @@ export default function RegisterPage() {
                 autoComplete="email"
               />
             </Field>
-            <Field label="Password" hint="Minimum 6 characters" required>
+            <Field label="Password" hint="At least 8 characters, mixing letters with numbers or symbols" required>
               <TextInput
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                maxLength={72}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"

@@ -10,11 +10,11 @@ import Dropdown, { DropdownItem, DropdownDivider } from '../ui/Dropdown'
 function BrandMark() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-md shrink-0">
+      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-glow shrink-0">
         <Icon name="satellite" size={20} className="text-ink-inverse" strokeWidth={1.6} />
       </div>
       <div className="leading-tight">
-        <div className="text-[15px] font-bold tracking-tight text-ink">ORBIT-X</div>
+        <div className="text-[15px] font-bold tracking-tight text-gradient">ORBIT-X</div>
         <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted">
           AI Satellite Intelligence
         </div>
@@ -41,13 +41,7 @@ function Sidebar({ collapsed, onNavigate }) {
                   to={item.path}
                   end={item.exact}
                   onClick={onNavigate}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
-                      isActive
-                        ? 'bg-active text-ink border-l-2 border-primary shadow-sm'
-                        : 'text-muted hover:text-ink hover:bg-hover border-l-2 border-transparent'
-                    }`
-                  }
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                 >
                   <Icon name={item.icon} size={19} className="shrink-0" />
                   {!collapsed && <span className="truncate">{item.label}</span>}
@@ -76,15 +70,11 @@ function ProviderPill({ providerStatus, onCheck }) {
   const ready = providerStatus?.ready
   return (
     <div
-      className={`flex items-center gap-2 rounded-lg px-3 py-2 border ${
-        ready
-          ? 'bg-success-soft/30 border-success/30'
-          : 'bg-warning-soft/30 border-warning/30'
-      }`}
+      className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 neu-inset-sm`}
     >
       <span
-        className={`w-2 h-2 rounded-full shrink-0 ${ready ? 'bg-success' : 'bg-warning'} ${
-          ready ? '' : 'animate-pulse'
+        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+          ready ? 'bg-success shadow-[0_0_10px_rgb(52_211_153_/_0.9)]' : 'bg-warning shadow-[0_0_10px_rgb(251_191_36_/_0.8)] animate-pulse'
         }`}
       />
       <div className="min-w-0 flex-1">
@@ -97,7 +87,7 @@ function ProviderPill({ providerStatus, onCheck }) {
       </div>
       <button
         onClick={onCheck}
-        className="text-muted hover:text-ink p-1 rounded"
+        className="icon-btn p-1.5"
         aria-label="Re-check satellite status"
         title="Re-check"
       >
@@ -145,17 +135,17 @@ export default function AppShell({ children }) {
       <div className="flex-1 overflow-y-auto">
         <Sidebar collapsed={collapsed} onNavigate={() => setMobileOpen(false)} />
       </div>
-      <div className="px-3 pb-4 border-t border-border pt-4 space-y-3">
+      <div className="px-3 pb-4 pt-4 space-y-3">
         <ProviderPill providerStatus={providerStatus} onCheck={checkProvider} />
       </div>
     </div>
   )
 
   return (
-    <div className="h-screen flex overflow-hidden bg-base">
+    <div className="relative h-screen flex overflow-hidden gap-3 p-0 lg:p-3">
       {/* Desktop sidebar */}
       <aside
-        className={`hidden lg:flex flex-col bg-root border-r border-border shrink-0 transition-[width] duration-200 ease-out ${
+        className={`hidden lg:flex flex-col glass rounded-2xl shrink-0 transition-[width] duration-200 ease-out ${
           collapsed ? 'w-16' : 'w-64'
         }`}
       >
@@ -166,28 +156,28 @@ export default function AppShell({ children }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-root/50 backdrop-blur-md"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="absolute left-0 top-0 h-full w-64 bg-root border-r border-border">
+          <aside className="absolute left-0 top-0 h-full w-64 glass-strong rounded-r-2xl">
             {nav}
           </aside>
         </div>
       )}
 
       {/* Main column */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 gap-3">
         {/* Header */}
-        <header className="h-14 shrink-0 border-b border-border bg-root/90 backdrop-blur flex items-center gap-3 px-3 sm:px-4">
+        <header className="h-16 shrink-0 glass lg:rounded-2xl flex items-center gap-3 px-3 sm:px-4 relative z-30">
           <button
-            className="lg:hidden p-2 text-muted hover:text-ink rounded-md"
+            className="lg:hidden icon-btn"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation"
           >
             <Icon name="menu" size={20} />
           </button>
           <button
-            className="hidden lg:flex p-2 text-muted hover:text-ink rounded-md"
+            className="hidden lg:inline-flex icon-btn"
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -201,7 +191,7 @@ export default function AppShell({ children }) {
                 <Icon name="search" size={16} />
               </span>
               <input
-                className="input pl-9 py-1.5 bg-inset/60"
+                className="input pl-9 py-2"
                 placeholder="Search analyses, areas, reports…"
                 aria-label="Search"
                 value={searchQ}
@@ -222,12 +212,12 @@ export default function AppShell({ children }) {
             <HeaderIconButton icon="settings" label="Settings" onClick={() => navigate('/settings')} />
           </div>
 
-          <div className="ml-1 h-8 w-px bg-border" />
+          <div className="ml-1 h-8 w-px bg-white/10" />
 
           <Dropdown
             trigger={
-              <button className="flex items-center gap-2 rounded-md p-1.5 hover:bg-hover">
-                <span className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-soft to-secondary-soft border border-border-strong flex items-center justify-center">
+              <button className="flex items-center gap-2 rounded-xl p-1.5 pr-2.5 transition-shadow hover:shadow-neu-sm">
+                <span className="w-8 h-8 rounded-full neu-sm flex items-center justify-center">
                   <span className="text-sm font-semibold text-secondary">
                     {(user?.name || 'U').slice(0, 1).toUpperCase()}
                   </span>
@@ -257,7 +247,24 @@ export default function AppShell({ children }) {
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto">{children}</main>
+        {user?.is_demo && (
+          <div className="shrink-0 glass-subtle lg:rounded-xl px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+            <Icon name="info" size={14} className="text-secondary shrink-0" />
+            <span className="flex-1 min-w-[12rem]">
+              You are in the shared demo workspace. Anything you create here is visible to other visitors.
+            </span>
+            <button
+              onClick={() => {
+                logout()
+                navigate('/register')
+              }}
+              className="font-semibold text-secondary hover:text-secondary-hover"
+            >
+              Create your own account →
+            </button>
+          </div>
+        )}
+        <main className="flex-1 overflow-y-auto lg:rounded-2xl">{children}</main>
       </div>
     </div>
   )
@@ -267,7 +274,7 @@ function HeaderIconButton({ icon, label, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="p-2 text-muted hover:text-ink rounded-md relative"
+      className="icon-btn relative"
       aria-label={label}
       title={label}
     >

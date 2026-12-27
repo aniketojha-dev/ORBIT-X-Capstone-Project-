@@ -12,6 +12,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <ErrorBoundary
       fallback={{ message: 'A critical error occurred. Please retry, or refresh the application.' }}
     >
+      <div className="aurora" aria-hidden="true" />
       <BrowserRouter>
         <AuthProvider>
           <ToastProvider>

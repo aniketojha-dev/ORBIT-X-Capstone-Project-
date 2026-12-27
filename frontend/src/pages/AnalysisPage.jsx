@@ -26,6 +26,18 @@ const RETRY_ACTIONS = {
     title: 'Check network / provider configuration',
     detail: 'The satellite service could not be reached. Check your internet connection and provider settings, then retry.',
   },
+  INSUFFICIENT_CLEAR_PIXELS: {
+    title: 'Too cloudy or not covered',
+    detail: 'Too few clear pixels were available. Pick different dates, specific clear scenes, or lower the cloud limit, then retry.',
+  },
+  ANALYSIS_TIMEOUT: {
+    title: 'Analysis took too long',
+    detail: 'Try a smaller area of interest, then retry.',
+  },
+  WORKER_LOST: {
+    title: 'Processing was interrupted',
+    detail: 'The server restarted while processing. Retry the analysis.',
+  },
   NO_SATELLITE_SCENE: {
     title: 'Adjust search criteria',
     detail: 'No matching satellite scenes were found. Widen the date range or increase the cloud-cover threshold, then retry.',
@@ -36,7 +48,7 @@ const RETRY_ACTIONS = {
   },
 }
 
-const POLL_INTERVAL_MS = 5000
+const POLL_INTERVAL_MS = 3000
 
 // Coerce an API result into a shape the UI can always render safely.
 // Never assume every field is present — the backend may return partial data
@@ -71,24 +83,25 @@ export default function AnalysisPage() {
   const pollTimerRef = useRef(null)
   const inFlightRef = useRef(false)
 
+  // While running, poll the tiny /status endpoint; fetch the full result
+  // (report, regions, images) only on first load and once it finishes.
   const fetchResult = useCallback(async () => {
     // Prevent duplicate/overlapping polls from StrictMode or rapid re-triggers.
     if (inFlightRef.current) return null
     inFlightRef.current = true
     try {
-      const list = await api.get('/analyses')
-      if (!mountedRef.current) return null
-      const found = (list || []).find((a) => a.analysis_id === analysisUid)
-      if (!found) {
-        if (mountedRef.current) {
-          setError('Analysis not found.')
-          setLoading(false)
+      const current = resultRef.current
+      if (current && isRunning(current.status)) {
+        const st = await api.get(`/analyses/${analysisUid}/status`)
+        if (!mountedRef.current) return null
+        if (!isTerminal(st.status)) {
+          const updated = { ...current, ...st }
+          resultRef.current = updated
+          setResult(updated)
+          return updated
         }
-        return null
       }
-      const res = await api.get(
-        `/projects/${found.project_id}/analyses/${found.analysis_id}`,
-      )
+      const res = await api.get(`/analyses/${analysisUid}`)
       if (!mountedRef.current) return null
       const normalized = normalizeResult(res)
       resultRef.current = normalized
@@ -102,9 +115,10 @@ export default function AnalysisPage() {
       // A failed poll must never wipe an already-rendered result. Only surface
       // an error when there is nothing on screen yet (first load / refresh).
       if (mountedRef.current && !resultRef.current) {
-        setError(err?.message || 'Could not load this analysis.')
+        setError(err?.status === 404 ? 'Analysis not found.' : err?.message || 'Could not load this analysis.')
         setLoading(false)
       }
+      if (err?.status === 404 || err?.status === 401) return { status: 'FAILED', __stop: true }
       return null
     } finally {
       inFlightRef.current = false
@@ -143,8 +157,8 @@ export default function AnalysisPage() {
         area_id: result.area_id,
         before_date: result.before_date,
         after_date: result.after_date,
-        source: 'sentinel-2',
-        max_cloud_cover: 20,
+        source: result.source || 'sentinel-2',
+        max_cloud_cover: result.max_cloud_cover ?? 20,
       })
       navigate(`/analysis/${created.analysis_id}`, { replace: true })
     } catch (err) {
@@ -318,12 +332,12 @@ function PipelineProgress({ current, progress }) {
           return (
             <li key={step} className="flex items-center gap-2 text-xs">
               <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center border ${
+                className={`w-7 h-7 rounded-full flex items-center justify-center ${
                   done
-                    ? 'bg-success border-success text-ink-inverse'
+                    ? 'bg-success text-ink-inverse shadow-[0_0_10px_rgb(52_211_153_/_0.6)]'
                     : active
-                    ? 'bg-primary border-primary text-primary-contrast animate-pulse'
-                    : 'border-border-strong text-muted'
+                    ? 'btn-primary !p-0 animate-pulse'
+                    : 'neu-inset-sm text-muted'
                 }`}
               >
                 {done ? <Icon name="check" size={12} strokeWidth={2.5} /> : i + 1}
@@ -377,10 +391,10 @@ function Results({ result }) {
     <>
       {/* Summary metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <MetricCard label="Overall change" value={cs.overall_score ?? '—'} icon="layers" sub="Change score (0–1)" />
-        <MetricCard label="Area changed" value={cs.change_pct != null ? `${cs.change_pct}%` : '—'} icon="target" sub={changedAreaM2 > 0 ? formatArea(changedAreaM2 / 1e6) : undefined} />
-        <MetricCard label="Change regions" value={cs.region_count ?? regions.length ?? '—'} icon="polygon" sub="Detected regions" />
-        <MetricCard label="Vegetation Δ" value={`${cs.vegetation_change_pct ?? 0}%`} icon="leaf" sub={`Built-up ${cs.builtup_pct ?? 0}% · Water ${cs.water_change_pct ?? 0}%`} />
+        <MetricCard label="Area changed" value={cs.change_pct != null ? `${cs.change_pct}%` : '—'} icon="target" sub={cs.changed_area_km2 != null ? formatArea(cs.changed_area_km2) : changedAreaM2 > 0 ? formatArea(changedAreaM2 / 1e6) : undefined} />
+        <MetricCard label="Change intensity" value={cs.overall_score ?? '—'} icon="layers" sub={cs.valid_pct != null ? `0–1 · ${cs.valid_pct}% of area cloud-free` : 'Score (0–1)'} />
+        <MetricCard label="Change regions" value={cs.region_count ?? regions.length ?? '—'} icon="polygon" sub={result.explanation?.classification_label ? `Mostly ${result.explanation.classification_label}` : 'Detected regions'} />
+        <MetricCard label="Vegetation" value={cs.vegetation_gain_pct != null ? `+${cs.vegetation_gain_pct}% / −${cs.vegetation_loss_pct}%` : `${cs.vegetation_change_pct ?? 0}%`} icon="leaf" sub={`Built-up ${cs.builtup_pct ?? 0}% · Water ${cs.water_change_pct ?? 0}%`} />
       </div>
 
       {/* Output imagery (rendered raster output) */}
@@ -392,7 +406,8 @@ function Results({ result }) {
           <Card title="Change Map" subtitle={`${result.regions?.length || 0} detected regions overlaid`}>
             <MapBoundary height={430}>
               <MapView
-                aoi={null}
+                aoi={result.area_geojson || null}
+                fitGeometry={result.area_geojson || null}
                 regions={result.regions || []}
                 drawEnabled={false}
                 interactive
@@ -405,8 +420,8 @@ function Results({ result }) {
         <div className="space-y-6">
           <Card title="Scenes">
             <div className="space-y-3">
-              <SceneLine label="Before" id={result.before_scene_id} date={result.before_date} />
-              <SceneLine label="After" id={result.after_scene_id} date={result.after_date} />
+              <SceneLine label="Before" id={result.before_scene_id} date={(result.before_scene_date || result.before_date || '').slice(0, 10)} />
+              <SceneLine label="After" id={result.after_scene_id} date={(result.after_scene_date || result.after_date || '').slice(0, 10)} />
             </div>
           </Card>
           {result.spectral && <SpectralCards spectral={result.spectral} />}
@@ -515,17 +530,17 @@ function ImageryViewer({ images }) {
           <div className="text-sm text-muted">Output imagery could not be loaded.</div>
         )}
         {urls[active] && (
-          <div className="rounded-xl overflow-hidden border border-border">
+          <div className="rounded-xl overflow-hidden neu-inset p-[3px]">
             <img
               src={urls[active]}
               alt={active}
-              className="w-full h-auto object-contain max-h-[520px] bg-inset"
+              className="w-full h-auto object-contain max-h-[520px] rounded-[0.6rem] bg-inset"
               loading="lazy"
             />
           </div>
         )}
         {!urls[active] && !failed && (
-          <div className="h-64 rounded-xl border border-border bg-inset animate-pulse flex items-center justify-center text-sm text-muted">
+          <div className="h-64 rounded-xl neu-inset animate-pulse flex items-center justify-center text-sm text-muted">
             Loading image…
           </div>
         )}
@@ -608,7 +623,7 @@ function AiSummary({ explanation }) {
       {explanation.classification && (
         <div className="flex items-center gap-2 mb-4 flex-wrap">
           <span className="text-xs text-muted uppercase tracking-wide">Classification</span>
-          <Badge tone="primary">{explanation.classification}</Badge>
+          <Badge tone="primary">{explanation.classification_label || explanation.classification}</Badge>
         </div>
       )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -626,7 +641,7 @@ function AiSection({ tone, icon, title, items }) {
   if (!items || items.length === 0) return null
   const textClass = { success: 'text-success', primary: 'text-primary', warning: 'text-warning', muted: 'text-muted' }[tone]
   return (
-    <div className="rounded-lg border border-border bg-inset/40 p-4">
+    <div className="rounded-xl neu-inset-sm p-4">
       <div className={`flex items-center gap-2 text-sm font-semibold ${textClass} mb-2`}>
         <Icon name={icon} size={15} /> {title}
         <span className="text-xs text-muted ml-auto">{items.length}</span>
@@ -660,22 +675,24 @@ function RegionTable({ regions }) {
     >
       <div className="-mx-5 overflow-x-auto">
         <table className="w-full">
-          <thead className="border-b border-border bg-inset/40">
+          <thead className="border-b border-border bg-white/[0.02]">
             <tr>
               <th className="table-th">Region</th>
               <th className="table-th">Area</th>
               <th className="table-th">Score</th>
+              <th className="table-th">Type</th>
               <th className="table-th">Signal</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {shown.map((r) => (
-              <tr key={r.region_id} className="hover:bg-hover">
+              <tr key={r.region_id} className="hover:bg-white/[0.04]">
                 <td className="table-td font-mono text-xs">{r.region_id}</td>
                 <td className="table-td">{formatArea(r.area_m2 / 1e6)}</td>
                 <td className="table-td">
                   <ScoreBar score={r.change_score} />
                 </td>
+                <td className="table-td text-xs text-ink-secondary">{formatClass(r.classification)}</td>
                 <td className="table-td">
                   <span className="inline-block w-3 h-3 rounded-sm" style={{ background: colorForScore(r.change_score) }} />
                 </td>
@@ -688,11 +705,15 @@ function RegionTable({ regions }) {
   )
 }
 
+function formatClass(c) {
+  return c ? c.replace(/^potential_/, '').replace(/_/g, ' ') : '—'
+}
+
 function ScoreBar({ score }) {
   const pct = Math.round(score * 100)
   return (
     <div className="flex items-center gap-2">
-      <span className="w-20 h-1.5 rounded-full bg-inset overflow-hidden">
+      <span className="w-20 h-2 rounded-full neu-inset-sm overflow-hidden">
         <span
           className="block h-full rounded-full"
           style={{ width: `${pct}%`, background: colorForScore(score) }}

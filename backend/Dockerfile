@@ -1,0 +1,39 @@
+# ORBIT-X API image. Built for Hugging Face Spaces (Docker SDK, free CPU tier),
+# but runs anywhere that sets $PORT (Render, Fly.io, Koyeb, a VPS...).
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Hugging Face runs containers as uid 1000; use the same user everywhere.
+RUN useradd --create-home --uid 1000 app
+WORKDIR /app
+RUN chown app:app /app
+
+# Dependencies first so code changes don't reinstall them. rasterio, numpy,
+# scipy, shapely and psycopg all ship manylinux wheels with their native
+# libraries (GDAL, GEOS, libpq) bundled, so no apt packages are needed.
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY --chown=app:app . .
+USER app
+
+# Production defaults; secrets (SECRET_KEY, DATABASE_URL, SUPABASE_*) come
+# from the platform's secret settings, never from the image.
+ENV APP_ENV=production \
+    PORT=7860 \
+    ANALYSIS_OUTPUT_DIR=/tmp/orbitx-outputs \
+    DATABASE_URL=sqlite:////tmp/orbitx.db
+
+EXPOSE 7860
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+    CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"7860\")}/api/v1/health', timeout=4)"
+
+# --proxy-headers: the platform's proxy passes the real client IP in
+# X-Forwarded-For; without it every visitor would share one rate-limit bucket.
+# One process: the background worker runs as threads inside it.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]

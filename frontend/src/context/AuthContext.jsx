@@ -1,58 +1,82 @@
-import { createContext, useContext, useState } from 'react'
-import { api, getToken, setToken, clearToken } from '../api/client'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { api, getToken, setToken, clearToken, UNAUTHORIZED_EVENT } from '../api/client'
 
 const AuthContext = createContext(null)
+const USER_KEY = 'orbitx_user'
+
+function readStoredUser() {
+  // A stored user without a token is a stale session.
+  if (!getToken()) {
+    localStorage.removeItem(USER_KEY)
+    return null
+  }
+  const raw = localStorage.getItem(USER_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw)
+  } catch {
+    localStorage.removeItem(USER_KEY)
+    return null
+  }
+}
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    const raw = localStorage.getItem('orbitx_user')
-    if (!raw) return null
-    try {
-      return JSON.parse(raw)
-    } catch {
-      // Corrupt/older stored user object should never crash the whole app on
-      // boot; treat it as signed out and let the login flow repopulate it.
-      localStorage.removeItem('orbitx_user')
-      return null
-    }
-  })
-  const [loading, setLoading] = useState(false)
+  const [user, setUser] = useState(readStoredUser)
+  const [sessionExpired, setSessionExpired] = useState(false)
 
-  async function register(email, name, password) {
-    const res = await api.post('/auth/register', { email, name, password })
-    setToken(res.access_token)
-    localStorage.setItem('orbitx_user', JSON.stringify(res.user))
-    setUser(res.user)
-    return res.user
-  }
-
-  async function login(email, password) {
-    const res = await api.post('/auth/login', { email, password })
-    setToken(res.access_token)
-    localStorage.setItem('orbitx_user', JSON.stringify(res.user))
-    setUser(res.user)
-    return res.user
-  }
-
-  function logout() {
+  const logout = useCallback(() => {
     clearToken()
-    localStorage.removeItem('orbitx_user')
+    localStorage.removeItem(USER_KEY)
     setUser(null)
-  }
+  }, [])
+
+  const startSession = useCallback((res) => {
+    setToken(res.access_token)
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user))
+    setSessionExpired(false)
+    setUser(res.user)
+    return res.user
+  }, [])
+
+  // Any API call that gets a 401 signs the user out (see api/client.js).
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setSessionExpired(true)
+      logout()
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+  }, [logout])
+
+  // Validate a stored session once on startup (token may have expired).
+  useEffect(() => {
+    if (!getToken()) return
+    api
+      .get('/auth/me')
+      .then((me) => {
+        localStorage.setItem(USER_KEY, JSON.stringify(me))
+        setUser(me)
+      })
+      .catch(() => {
+        // 401 is handled by the event above; network errors keep the session.
+      })
+  }, [])
+
+  const register = useCallback(
+    async (email, name, password) => startSession(await api.post('/auth/register', { email, name, password })),
+    [startSession],
+  )
+
+  const login = useCallback(
+    async (email, password) => startSession(await api.post('/auth/login', { email, password })),
+    [startSession],
+  )
+
+  // Shared public demo account (only offered when the server enables it).
+  const demoLogin = useCallback(async () => startSession(await api.post('/auth/demo')), [startSession])
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        setUser,
-        getToken,
-        register,
-        login,
-        logout,
-        loading,
-        setLoading,
-      }}
-    >
+    <AuthContext.Provider value={{ user, setUser, getToken, register, login, demoLogin, logout, sessionExpired }}>
       {children}
     </AuthContext.Provider>
   )

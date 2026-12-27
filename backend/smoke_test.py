@@ -4,12 +4,13 @@ Exercises: register -> create project -> create AOI -> (live satellite
 search) -> create analysis (async) -> poll status -> fetch result.
 """
 import json
+import os
 import sys
 import time
 
 import httpx
 
-BASE = "http://127.0.0.1:8000/api/v1"
+BASE = os.environ.get("ORBITX_API", "http://127.0.0.1:8000") + "/api/v1"
 client = httpx.Client(timeout=60.0)
 
 EMAIL = "smoke@orbitx.dev"
@@ -48,18 +49,15 @@ def main():
     area_id = r["id"]
     print("aoi", area_id)
 
-    # live satellite search (public)
+    # live satellite search (authenticated)
     bbox = [78.45, 17.40, 78.49, 17.43]
-    try:
-        r = check(client.post(f"{BASE}/satellite/search", json={
-            "bbox": bbox, "start_date": "2024-01-01", "end_date": "2024-12-31",
-            "source": "sentinel-2", "max_cloud_cover": 15.0, "limit": 10,
-        }), "satellite search")
-        print("satellite search scenes:", len(r))
-        for s in r[:3]:
-            print("  scene", s["scene_id"], s["datetime"], "cloud", s["cloud_cover"], "bands", s["bands"])
-    except SystemExit:
-        print("SKIP satellite search (no network / upstream)")
+    r = check(client.post(f"{BASE}/satellite/search", headers=headers, json={
+        "bbox": bbox, "start_date": "2024-01-01", "end_date": "2024-12-31",
+        "source": "sentinel-2", "max_cloud_cover": 15.0, "limit": 10,
+    }), "satellite search")
+    print("satellite search scenes:", len(r))
+    for s in r[:3]:
+        print("  scene", s["scene_id"], s["datetime"], "cloud", s["cloud_cover"], "tile", s["tile"])
 
     # create analysis (async)
     r = check(client.post(f"{BASE}/projects/{project_id}/analyses", json={
@@ -69,9 +67,9 @@ def main():
     uid = r["analysis_id"]
     print("analysis", uid, r["status"])
 
-    # poll status until terminal (limit ~120s)
-    for _ in range(60):
-        r = client.get(f"{BASE}/projects/{project_id}/analyses/{uid}/status", headers=headers)
+    # poll status until terminal (limit ~5 min)
+    for _ in range(100):
+        r = client.get(f"{BASE}/analyses/{uid}/status", headers=headers)
         if r.status_code >= 400:
             print("FAIL status poll:", r.status_code, r.text)
             sys.exit(1)
@@ -79,14 +77,14 @@ def main():
         print("  status:", status["status"], status["progress"], status.get("stage"))
         if status["status"] in ("COMPLETED", "FAILED"):
             break
-        time.sleep(8)
+        time.sleep(3)
 
     if status["status"] == "FAILED":
         print("ANALYSIS FAILED:", status.get("error_code"), status.get("error_message"))
         sys.exit(1)
 
     # fetch full result
-    r = check(client.get(f"{BASE}/projects/{project_id}/analyses/{uid}", headers=headers), "get result")
+    r = check(client.get(f"{BASE}/analyses/{uid}", headers=headers), "get result")
     res = r
     print("\n=== RESULT ===")
     print("scenes:", res["before_scene_id"], "->", res["after_scene_id"])

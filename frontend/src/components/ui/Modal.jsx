@@ -21,7 +21,7 @@ export default function Modal({ open, onClose, title, subtitle, children, footer
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-root/50 backdrop-blur-md animate-[fadeIn_.15s_ease]"
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose?.()
       }}
@@ -41,7 +41,7 @@ export default function Modal({ open, onClose, title, subtitle, children, footer
             {onClose && (
               <button
                 onClick={onClose}
-                className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-hover"
+                className="icon-btn p-1.5"
                 aria-label="Close"
               >
                 <Icon name="close" size={18} />

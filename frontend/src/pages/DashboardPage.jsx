@@ -150,9 +150,9 @@ function AnalysisRow({ a }) {
   return (
     <Link
       to={`/analysis/${a.analysis_id}`}
-      className="flex items-center gap-4 px-5 py-3.5 hover:bg-hover transition-colors group"
+      className="flex items-center gap-4 px-5 py-3.5 hover:bg-white/[0.04] transition-colors group"
     >
-      <span className="w-9 h-9 rounded-lg bg-hover flex items-center justify-center shrink-0">
+      <span className="neu-icon w-9 h-9">
         <Icon name="analysis" size={17} className="text-muted group-hover:text-primary transition-colors" />
       </span>
       <div className="min-w-0 flex-1">
@@ -174,7 +174,7 @@ function QuickAction({ icon, label, desc, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="flex items-center gap-3 w-full p-2.5 rounded-lg hover:bg-hover transition-colors text-left"
+      className="flex items-center gap-3 w-full p-2.5 rounded-lg hover:bg-white/[0.04] transition-colors text-left"
     >
       <span className="w-9 h-9 rounded-lg bg-primary-soft/50 flex items-center justify-center shrink-0">
         <Icon name={icon} size={17} className="text-primary" />
@@ -192,7 +192,7 @@ function ProvStatus({ providerStatus, onCheck }) {
   if (!providerStatus) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted">
-        <span className="w-2 h-2 rounded-full bg-hover animate-pulse" /> Checking…
+        <span className="w-2 h-2 rounded-full bg-white/20 animate-pulse" /> Checking…
       </div>
     )
   }

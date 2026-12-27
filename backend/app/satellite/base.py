@@ -1,8 +1,8 @@
 """Satellite provider abstraction.
 
 A SatelliteProvider discovers and describes scenes; it does not perform
-heavy processing. Additional providers (Landsat, Sentinel-1, ...) can
-implement this same interface without touching business logic.
+heavy processing. Other catalogues can implement this same interface
+without touching business logic.
 """
 from typing import Protocol
 
@@ -19,5 +19,9 @@ class SatelliteProvider(Protocol):
         max_cloud_cover: float = 10.0,
         limit: int = 10,
     ) -> list[SceneOut]:
-        """Return candidate scenes ordered by descending suitability."""
+        """Return candidate scenes (possibly empty), lowest cloud cover first."""
+        ...
+
+    def get_scene(self, scene_id: str, source: str = "sentinel-2") -> SceneOut:
+        """Return one scene by id or raise NoSatelliteSceneError."""
         ...
