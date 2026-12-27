@@ -38,7 +38,7 @@ jobs:
 
   docker:
     # Builds the production image and checks the API boots inside it, so a
-    # broken Dockerfile is caught here instead of on Hugging Face.
+    # broken Dockerfile is caught here instead of on Render.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -46,16 +46,16 @@ jobs:
         run: docker build -t orbitx-api backend
       - name: Boot and health-check
         run: |
-          docker run -d --name api -p 7860:7860 \
+          docker run -d --name api -p 10000:10000 \
             -e SECRET_KEY="ci-only-secret-key-not-used-anywhere-else-1234" \
             -e DEMO_ENABLED=true -e DEMO_SEED=false \
             orbitx-api
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:7860/api/v1/health; then echo; break; fi
+            if curl -fsS http://127.0.0.1:10000/api/v1/health; then echo; break; fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:7860/api/v1/health | grep -q '"database":"ok"'
-          curl -fsS -X POST http://127.0.0.1:7860/api/v1/auth/demo | grep -q access_token
+          curl -fsS http://127.0.0.1:10000/api/v1/health | grep -q '"database":"ok"'
+          curl -fsS -X POST http://127.0.0.1:10000/api/v1/auth/demo | grep -q access_token
       - name: Logs on failure
         if: failure()
         run: docker logs api || true

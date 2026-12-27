@@ -1,0 +1,37 @@
+# Render Blueprint for the ORBIT-X API (free web service).
+# Dashboard -> New -> Blueprint -> pick this repository. Render reads this file,
+# asks for the values marked `sync: false`, then builds backend/Dockerfile.
+# Reference: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: orbitx-api
+    runtime: docker
+    # Without this Render picks a paid plan.
+    plan: free
+    # Closest Render region to a Supabase project in Mumbai (ap-south-1).
+    # Cannot be changed after the service is created.
+    region: singapore
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    # Deploy only after the GitHub CI checks on main pass.
+    autoDeployTrigger: checksPass
+    envVars:
+      # Generated once by Render (256-bit, base64); stays stable across deploys.
+      - key: SECRET_KEY
+        generateValue: true
+      # Secrets: Render prompts for these when the Blueprint is created.
+      - key: DATABASE_URL # Supabase "Session pooler" URI, password filled in
+        sync: false
+      - key: SUPABASE_URL # https://<project>.supabase.co
+        sync: false
+      - key: SUPABASE_SERVICE_KEY # sb_secret_... or the service_role key
+        sync: false
+      # The Vercel address of the frontend, e.g. https://orbitx.vercel.app
+      # (comma-separate several). Fill in after the frontend is deployed.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DEMO_ENABLED
+        value: "true"
