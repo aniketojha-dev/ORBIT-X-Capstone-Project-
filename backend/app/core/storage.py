@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -104,7 +105,7 @@ class SupabaseStorage(Storage):
         with self._lock:
             if self._bucket_ready:
                 return
-            r = self._client.get(f"{self.base}/bucket/{self.bucket}")
+            r = self._send("GET", f"{self.base}/bucket/{self.bucket}")
             if r.status_code == 200:
                 self._bucket_ready = True
                 return
@@ -119,9 +120,25 @@ class SupabaseStorage(Storage):
                 return
             raise StorageError(f"could not create bucket {self.bucket}: {r.status_code} {r.text[:200]}")
 
+    def _send(self, method: str, url: str, **kwargs) -> httpx.Response:
+        """One request, retried twice on network errors and 5xx/429, so a
+        brief Supabase hiccup does not fail a whole analysis."""
+        for attempt in range(3):
+            try:
+                r = self._client.request(method, url, **kwargs)
+            except httpx.HTTPError as exc:
+                if attempt == 2:
+                    raise StorageError(f"storage unreachable: {type(exc).__name__}") from exc
+            else:
+                if r.status_code not in (429, 500, 502, 503, 504) or attempt == 2:
+                    return r
+            time.sleep(0.5 * 2 ** attempt)
+        raise AssertionError("unreachable")
+
     def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
         self._ensure_bucket()
-        r = self._client.post(
+        r = self._send(
+            "POST",
             f"{self.base}/object/{self.bucket}/{_check_key(key)}",
             content=data,
             headers={"Content-Type": content_type, "x-upsert": "true", "Cache-Control": "max-age=86400"},
@@ -134,7 +151,7 @@ class SupabaseStorage(Storage):
             _check_key(key)
         except StorageError:
             return None
-        r = self._client.get(f"{self.base}/object/authenticated/{self.bucket}/{key}")
+        r = self._send("GET", f"{self.base}/object/authenticated/{self.bucket}/{key}")
         if r.status_code == 200:
             return r.content
         if r.status_code in (400, 404):  # Supabase answers 400 "not found" for missing objects

@@ -4,7 +4,7 @@ name: Keep demo awake
 # API's health check queries the database, so pinging it every 12 hours keeps
 # the project active (and wakes the Render service, which sleeps after 15 min
 # idle; it does not try to keep Render awake around the clock).
-# Setup: repository variable API_URL, e.g. https://orbitx-api.onrender.com
+# Setup: repository variable API_URL, e.g. https://orbitx-api-abcd.onrender.com (copy yours from Render)
 # Note: GitHub pauses scheduled workflows after 60 days without repo activity.
 
 on:

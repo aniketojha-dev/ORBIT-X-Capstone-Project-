@@ -2,7 +2,7 @@ import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import selectinload
 
 from app.models.Analysis import Analysis, ChangeRegion
@@ -210,6 +210,22 @@ class AnalysisRepository:
             .values(heartbeat_at=utcnow())
         )
         db.commit()
+
+    @staticmethod
+    def release(db, analysis_id: int, worker_id: str) -> bool:
+        """Hand a running job back to the queue when this worker shuts down
+        cleanly (redeploy, free-tier sleep). The attempt is not counted, so
+        planned restarts never use up a job's retries. Returns True if released."""
+        res = db.execute(
+            update(Analysis)
+            .where(Analysis.id == analysis_id, Analysis.worker_id == worker_id,
+                   Analysis.status.in_(RUNNING_STATUSES))
+            .values(status="QUEUED", stage="Re-queued after server restart", progress=0,
+                    worker_id=None, heartbeat_at=None,
+                    attempts=case((Analysis.attempts > 0, Analysis.attempts - 1), else_=0))
+        )
+        db.commit()
+        return res.rowcount == 1
 
     @staticmethod
     def recover_stale(db, stale_seconds: float, max_attempts: int) -> tuple[int, int]:

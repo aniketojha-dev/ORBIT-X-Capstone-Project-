@@ -146,6 +146,13 @@ Rendering failures are logged but do not fail the analysis.
   was re-queued and claimed elsewhere stops without overwriting the new owner's results.
 - The public demo (`DEMO_ENABLED`) signs visitors into one shared, password-less account
   through `POST /auth/demo`, which is rate-limited per IP. On startup it seeds an example analysis.
+- Hosting resilience: Render's health check hits `/health/live` (no database), while
+  `/health` also checks the database for monitoring and keep-alive. Startup retries the first
+  database connection with backoff. The Postgres pool is small (5 + 3) with connect timeouts,
+  TCP keepalives and recycling, which suits the free Supabase pooler and the host's sleep/wake.
+  On shutdown (redeploy or sleep) the worker returns its running job to the queue without
+  counting the attempt. Calls to the STAC catalogue and Supabase Storage retry network
+  errors, 429 and 5xx with backoff.
 - Production runs as one Docker container (see `backend/Dockerfile`) behind the platform's
   proxy; uvicorn trusts `X-Forwarded-For` so rate limits apply per real client.
   It targets Render's free web service (`render.yaml`), which has 512 MB of RAM. Measured

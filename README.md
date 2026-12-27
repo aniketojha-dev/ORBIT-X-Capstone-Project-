@@ -239,7 +239,8 @@ Base path: `/api/v1`
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/health` | Service health check |
+| `GET` | `/health` | Readiness: API, database, storage and demo status |
+| `GET` | `/health/live` | Liveness for the host's health check (no database) |
 | `POST` | `/auth/register` | Create an account, returns JWT |
 | `POST` | `/auth/login` | Authenticate, returns JWT (rate limited) |
 | `GET` | `/auth/me` | Current user (validates the token) |

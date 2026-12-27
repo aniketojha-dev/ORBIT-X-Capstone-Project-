@@ -69,6 +69,12 @@ export default function LoginPage() {
               Waking up the server. The free hosting tier sleeps when idle, so the first visit can take up to a minute.
             </Alert>
           )}
+          {server.down && (
+            <Alert variant="warning" className="mb-4">
+              The server is not responding right now. It may be restarting or under maintenance.{' '}
+              <button type="button" className="underline font-medium" onClick={server.retry}>Try again</button>
+            </Alert>
+          )}
 
           {server.demo && (
             <>
@@ -132,9 +138,11 @@ export default function LoginPage() {
 }
 
 // Polls /health until the API answers: free hosts sleep when idle and take a
-// while to wake. Reports whether the server offers the public demo.
+// while to wake. Reports whether the server offers the public demo, and says
+// so plainly (with a retry) if the server stays unreachable.
 function useServerStatus() {
-  const [state, setState] = useState({ demo: false, waking: false })
+  const [state, setState] = useState({ demo: false, waking: false, down: false })
+  const [round, setRound] = useState(0)
   useEffect(() => {
     let cancelled = false
     let timer
@@ -142,13 +150,16 @@ function useServerStatus() {
     const check = async () => {
       try {
         const health = await api.get('/health')
-        if (!cancelled) setState({ demo: !!health?.demo, waking: false })
+        if (!cancelled) setState({ demo: !!health?.demo, waking: false, down: false })
       } catch {
         attempts += 1
         if (cancelled) return
-        setState((s) => ({ ...s, waking: true }))
-        if (attempts < 24) timer = setTimeout(check, 5000)
-        else setState({ demo: false, waking: false })
+        if (attempts < 24) {
+          setState((s) => ({ ...s, waking: true, down: false }))
+          timer = setTimeout(check, 5000)
+        } else {
+          setState({ demo: false, waking: false, down: true })
+        }
       }
     }
     check()
@@ -156,6 +167,6 @@ function useServerStatus() {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [])
-  return state
+  }, [round])
+  return { ...state, retry: () => setRound((r) => r + 1) }
 }

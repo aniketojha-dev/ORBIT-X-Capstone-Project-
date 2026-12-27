@@ -16,6 +16,18 @@ from app.satellite.sensors import get_sensor, reflectance_params
 from app.schemas.satellite import SceneOut
 
 _TIMEOUT = httpx.Timeout(30.0, connect=10.0)
+_ATTEMPTS = 3
+_RETRY_STATUSES = {429, 500, 502, 503, 504}
+
+
+def _retry_delay(resp: httpx.Response | None, attempt: int) -> float:
+    """Honour Retry-After (capped at 10 s), else back off 1 s, 2 s, ..."""
+    if resp is not None:
+        try:
+            return min(float(resp.headers.get("Retry-After", "")), 10.0)
+        except ValueError:
+            pass
+    return float(2 ** attempt)
 
 
 class PlanetaryComputerProvider:
@@ -60,20 +72,30 @@ class PlanetaryComputerProvider:
 
     @staticmethod
     def _request(method: str, url: str, **kwargs) -> dict:
-        try:
-            with httpx.Client(timeout=_TIMEOUT, follow_redirects=True) as client:
-                resp = client.request(method, url, **kwargs)
+        """HTTP call to the catalogue, retrying brief outages: network errors,
+        429 (rate limited) and 5xx, with backoff. Other errors fail at once."""
+        last: Exception | None = None
+        for attempt in range(_ATTEMPTS):
+            try:
+                with httpx.Client(timeout=_TIMEOUT, follow_redirects=True) as client:
+                    resp = client.request(method, url, **kwargs)
+                if resp.status_code in _RETRY_STATUSES and attempt < _ATTEMPTS - 1:
+                    time.sleep(_retry_delay(resp, attempt))
+                    continue
                 resp.raise_for_status()
                 return resp.json()
-        except httpx.HTTPStatusError as exc:
-            raise SatelliteSourceError(
-                f"Satellite catalogue returned HTTP {exc.response.status_code}",
-                data=str(exc.response.status_code),
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise SatelliteSourceError(
-                "Satellite catalogue is unreachable. Please try again shortly."
-            ) from exc
+            except httpx.HTTPStatusError as exc:
+                raise SatelliteSourceError(
+                    f"Satellite catalogue returned HTTP {exc.response.status_code}",
+                    data=str(exc.response.status_code),
+                ) from exc
+            except (httpx.HTTPError, ValueError) as exc:  # network error or a non-JSON body
+                last = exc
+                if attempt < _ATTEMPTS - 1:
+                    time.sleep(_retry_delay(None, attempt))
+        raise SatelliteSourceError(
+            "Satellite catalogue is unreachable. Please try again shortly."
+        ) from last
 
     @staticmethod
     def _to_scene(feature: dict[str, Any], source: str) -> SceneOut:

@@ -1,4 +1,11 @@
-"""Health/liveness endpoint (used by hosting platforms for health checks)."""
+"""Health endpoints.
+
+- ``/health/live``: liveness, used by Render's health check. It never touches
+  the database, so a slow or paused database cannot make the host restart a
+  healthy server (and kill a running analysis) in a loop.
+- ``/health``: readiness, checks the database too. Used by the keep-alive
+  job (which keeps the free Supabase project active) and for monitoring.
+"""
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -7,6 +14,11 @@ from app.core.config import settings
 from app.core.database import engine
 
 router = APIRouter(tags=["health"])
+
+
+@router.get("/health/live")
+def live():
+    return {"status": "ok", "service": "orbitx-api"}
 
 
 @router.get("/health")

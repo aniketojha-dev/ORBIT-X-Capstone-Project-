@@ -109,6 +109,9 @@ class Settings(BaseSettings):
                 )
             if self.resolved_storage_backend == "local":
                 log.warning("Production is using local image storage; images vanish when the host restarts")
+            if self.database_url.strip().startswith("sqlite") or not self.database_url.strip():
+                log.warning("Production is using SQLite on local disk; accounts and analyses vanish when "
+                            "the host restarts. Set DATABASE_URL to the Supabase Session pooler string.")
         elif self.secret_key == _DEFAULT_SECRET:
             log.warning("Using the default SECRET_KEY; never do this outside local development")
         return self
