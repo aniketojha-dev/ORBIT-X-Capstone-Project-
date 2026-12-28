@@ -7,16 +7,24 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# rasterio's bundled GDAL links against the system libexpat, which the slim
+# image does not ship. Without it the API starts but every analysis fails.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Run as an unprivileged user.
 RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 RUN chown app:app /app
 
 # Dependencies first so code changes don't reinstall them. rasterio, numpy,
-# scipy, shapely and psycopg all ship manylinux wheels with their native
-# libraries (GDAL, GEOS, libpq) bundled, so no apt packages are needed.
+# scipy, shapely and psycopg ship manylinux wheels with most native libraries
+# (GDAL, GEOS, libpq) bundled; libexpat above is the exception. The import
+# check makes the build fail, not the first analysis, if one is missing.
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install -r requirements.txt \
+    && python -c "import rasterio, rasterio.vrt, scipy.ndimage, shapely.geometry, PIL.Image, numpy"
 
 COPY --chown=app:app . .
 USER app

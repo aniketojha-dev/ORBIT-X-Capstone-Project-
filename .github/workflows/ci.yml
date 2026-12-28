@@ -63,6 +63,30 @@ jobs:
           docker stop -t 30 api
           test "$(docker inspect -f '{{.State.ExitCode}}' api)" = "0"
           docker logs api 2>&1 | grep -q "Application shutdown complete"
+      - name: Runs a real analysis in 512 MB
+        # Starting is not enough: the analysis code imports GDAL, SciPy etc.
+        # only when a job runs. Run the demo's example analysis (live Sentinel-2
+        # data) with Render's free-plan memory limit and require it to finish.
+        run: |
+          docker run -d --name job --memory=512m -p 10001:10000 \
+            -e SECRET_KEY="ci-only-secret-key-not-used-anywhere-else-1234" \
+            -e DEMO_ENABLED=true \
+            orbitx-api
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:10001/api/v1/health/live >/dev/null && break
+            sleep 2
+          done
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:10001/api/v1/auth/demo | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+          for i in $(seq 1 60); do
+            STATUS=$(curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:10001/api/v1/analyses \
+              | python3 -c "import sys,json;a=json.load(sys.stdin)[0];print(a['status'],a['progress'],a['stage'])")
+            echo "$STATUS"
+            case "$STATUS" in COMPLETED*) exit 0;; FAILED*) exit 1;; esac
+            sleep 5
+          done
+          echo "analysis did not finish in 5 minutes"; exit 1
       - name: Logs on failure
         if: failure()
-        run: docker logs api || true
+        run: |
+          docker logs api || true
+          docker logs job || true

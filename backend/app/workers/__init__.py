@@ -18,7 +18,7 @@ from typing import Callable
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.Analysis import Analysis
-from app.repositories.analysis_repo import AnalysisRepository
+from app.repositories.analysis_repo import AnalysisRepository, OwnershipLostError
 
 log = logging.getLogger("orbitx.worker")
 
@@ -152,10 +152,36 @@ class JobRunner:
             if analysis is not None:
                 log.info("running analysis %s (attempt %d)", analysis.analysis_uid, analysis.attempts)
                 self.run_fn(db, analysis)
-        except Exception:  # noqa: BLE001  (status already recorded by run_analysis)
-            log.info("analysis %s ended with an error", analysis_id)
+        except OwnershipLostError:
+            log.warning("analysis %s now belongs to another worker", analysis_id)
+        except Exception:  # noqa: BLE001
+            log.exception("analysis %s ended with an error", analysis_id)
+            self._fail_if_still_running(analysis_id)
         finally:
             done.set()
+            db.close()
+
+    def _fail_if_still_running(self, analysis_id: int) -> None:
+        """run_analysis records its own failures. An error outside it (an
+        import that fails, a lost database connection) would leave the job
+        RUNNING until the stale sweep retries it, and then fail the same way.
+        Fail it now instead, with a message the user can act on."""
+        db = self.session_factory()
+        try:
+            analysis = db.get(Analysis, analysis_id)
+            if analysis is None or analysis.status in ("COMPLETED", "FAILED"):
+                return
+            if analysis.worker_id != self.worker_id:
+                return
+            AnalysisRepository.fail(
+                db, analysis, "PROCESSING_FAILED",
+                "An unexpected processing error occurred. Please retry; if it persists, report the analysis ID.",
+            )
+        except OwnershipLostError:
+            pass
+        except Exception:  # noqa: BLE001  (the stale sweep is the fallback)
+            log.exception("could not mark analysis %s as failed", analysis_id)
+        finally:
             db.close()
 
     def _heartbeat(self, analysis_id: int, done: threading.Event) -> None:
