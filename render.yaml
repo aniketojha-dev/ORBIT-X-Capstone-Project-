@@ -1,6 +1,6 @@
 # Render Blueprint for the ORBIT-X API (free web service).
 # Dashboard -> New -> Blueprint -> pick this repository. Render reads this file,
-# asks for the values marked `sync: false`, then builds backend/Dockerfile.
+# needs no secrets, and builds backend/Dockerfile.
 # Reference: https://render.com/docs/blueprint-spec
 services:
   - type: web
@@ -22,16 +22,18 @@ services:
       # Generated once by Render (256-bit, base64); stays stable across deploys.
       - key: SECRET_KEY
         generateValue: true
-      # Secrets: Render prompts for these when the Blueprint is created.
-      - key: DATABASE_URL # Supabase "Session pooler" URI, password filled in
-        sync: false
-      - key: SUPABASE_URL # https://<project>.supabase.co
-        sync: false
-      - key: SUPABASE_SERVICE_KEY # sb_secret_... or the service_role key
-        sync: false
-      # The Vercel address of the frontend, e.g. https://orbitx.vercel.app
-      # (comma-separate several). Fill in after the frontend is deployed.
+      # No secrets are needed to start. Without DATABASE_URL and the Supabase
+      # keys the API uses SQLite and local disk in /tmp (see backend/Dockerfile):
+      # it works, but data resets when the free instance sleeps or restarts.
+      # The demo account and its example analysis are recreated on every start.
+      # To keep data, add these under the service's Environment page in Render
+      # (they are left out of this file so Render never prompts for them):
+      #   DATABASE_URL          Supabase "Session pooler" URI, password filled in
+      #   SUPABASE_URL          https://<project>.supabase.co
+      #   SUPABASE_SERVICE_KEY  sb_secret_... or the service_role key
+      # Address(es) of the frontend, comma-separated. Replace with the Vercel
+      # address once the frontend is deployed.
       - key: CORS_ORIGINS
-        sync: false
+        value: http://localhost:5173
       - key: DEMO_ENABLED
         value: "true"
