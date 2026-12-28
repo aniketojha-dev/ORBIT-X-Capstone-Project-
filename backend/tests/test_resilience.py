@@ -88,6 +88,21 @@ def test_shutdown_hands_running_job_back_without_using_a_retry(client):
     db.close()
 
 
+def test_error_outside_the_pipeline_fails_the_job_instead_of_leaving_it_running(client):
+    # E.g. an import that fails inside the container: run_analysis never gets
+    # to record the failure, so the worker must, or the job looks stuck.
+    _clear_queue()
+    (aid,) = _queue(client)
+
+    def broken_run(db, analysis):
+        raise ImportError("libsomething.so: cannot open shared object file")
+
+    runner = JobRunner(run_fn=broken_run, poll_seconds=0.05, heartbeat_seconds=60)
+    assert runner.run_once()
+    a = _get(aid)
+    assert a.status == "FAILED" and a.error_code == "PROCESSING_FAILED"
+
+
 # ---- outside services --------------------------------------------------------------
 def _provider_with(monkeypatch, responses):
     seq = iter(responses)
