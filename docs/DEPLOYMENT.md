@@ -126,7 +126,7 @@ hand under **Actions → Keep demo awake → Run workflow** to check it.
    already sets up routing and caching.
 3. Under **Environment Variables**, add
    `VITE_API_BASE_URL` = your Render address, e.g. `https://orbitx-api-abcd.onrender.com` (no trailing slash).
-4. Click **Deploy**. You'll get a URL like `https://orbitx.vercel.app`.
+4. Click **Deploy**. You'll get a URL like `https://orbitx.vercel.app` (ours is `https://orbitx-kappa.vercel.app`).
 5. In `render.yaml`, change the `CORS_ORIGINS` value to your Vercel URL, e.g.
    `https://orbitx.vercel.app,http://localhost:5173`, and push it to `main`.
    Render syncs the Blueprint and redeploys with the new value. (Change it in the

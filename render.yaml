@@ -31,9 +31,9 @@ services:
       #   DATABASE_URL          Supabase "Session pooler" URI, password filled in
       #   SUPABASE_URL          https://<project>.supabase.co
       #   SUPABASE_SERVICE_KEY  sb_secret_... or the service_role key
-      # Address(es) of the frontend, comma-separated. Replace with the Vercel
-      # address once the frontend is deployed.
+      # Address(es) of the frontend, comma-separated: the live Vercel site and
+      # the local dev server.
       - key: CORS_ORIGINS
-        value: http://localhost:5173
+        value: https://orbitx-kappa.vercel.app,http://localhost:5173
       - key: DEMO_ENABLED
         value: "true"
