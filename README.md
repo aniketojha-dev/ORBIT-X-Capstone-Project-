@@ -8,6 +8,9 @@ Analyse real Sentinel-2 / Landsat imagery over any area of interest, detect surf
 change, and get rendered change maps, spectral summaries, and an AI-generated report —
 through a clean web workspace.
 
+**Live demo:** https://orbitx-kappa.vercel.app (click **Try the live demo**; the free server
+can take about a minute to wake up) · **API:** https://orbitx-api-mui8.onrender.com/api/v1/health
+
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
