@@ -13,7 +13,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_aoi_or_404, get_current_user, get_project_or_404
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.errors import NotFoundError, RateLimitedError, ServiceUnavailableError
+from app.core.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    RateLimitedError,
+    ServiceUnavailableError,
+)
 from app.core.rate_limit import limiter
 from app.core.storage import StorageError, get_storage
 from app.models.Analysis import Analysis
@@ -176,6 +182,27 @@ def get_analysis(analysis_uid: str, user: User = Depends(get_current_user), db: 
 @router.get("/analyses/{analysis_uid}/status", response_model=AnalysisStatusOut)
 def get_analysis_status(analysis_uid: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return _status_out(_get_owned(db, user, analysis_uid))
+
+
+@router.delete("/analyses/{analysis_uid}", status_code=204)
+def delete_analysis(analysis_uid: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.email.lower() == settings.demo_email.lower():
+        raise ForbiddenError(
+            "Analyses in the shared demo workspace can't be deleted. Create your own account to manage your analyses.",
+            "DEMO_READ_ONLY",
+        )
+    analysis = _get_owned(db, user, analysis_uid)
+    if not AnalysisRepository.delete_finished(db, analysis):
+        raise ConflictError(
+            "This analysis is still running. Wait for it to finish, then delete it.", "ANALYSIS_RUNNING"
+        )
+    # The record is gone; now remove its images. A storage hiccup only leaves
+    # unreachable files behind, so it is logged rather than failing the request.
+    try:
+        get_storage().delete([f"{analysis_uid}/{name}" for name in _IMAGE_NAMES])
+    except StorageError as exc:
+        log.warning("images of deleted analysis %s were not removed: %s", analysis_uid, exc)
+    return Response(status_code=204)
 
 
 @router.get("/analyses/{analysis_uid}/images/{image_name}")

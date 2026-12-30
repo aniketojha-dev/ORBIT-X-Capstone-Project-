@@ -32,6 +32,12 @@ export function isRunning(status) {
   return PIPELINE.includes(status) && status !== 'COMPLETED' && status !== 'FAILED'
 }
 
+// The server refuses to delete an analysis while a worker is processing it;
+// waiting in the queue is fine.
+export function canDelete(status) {
+  return !isRunning(status) || status === 'QUEUED'
+}
+
 export const TERMINAL_STATUSES = ['COMPLETED', 'FAILED', 'CANCELLED']
 
 export function isTerminal(status) {

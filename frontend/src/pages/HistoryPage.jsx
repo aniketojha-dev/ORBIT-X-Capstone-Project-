@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { statusLabel, isRunning } from '../lib/status'
+import { statusLabel, isRunning, canDelete } from '../lib/status'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
 import Icon from '../components/ui/Icon'
@@ -9,10 +9,14 @@ import StatusBadge from '../components/ui/StatusBadge'
 import { TextInput, Select } from '../components/ui/Field'
 import EmptyState from '../components/ui/EmptyState'
 import { SkeletonCard } from '../components/ui/Skeleton'
+import DeleteAnalysisDialog from '../components/analysis/DeleteAnalysisDialog'
+import { useAuth } from '../context/AuthContext'
 
 export default function HistoryPage() {
   const [searchParams] = useSearchParams()
   const [history, setHistory] = useState([])
+  const [toDelete, setToDelete] = useState(null)
+  const { user } = useAuth()
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState(searchParams.get('q') || '')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -156,7 +160,7 @@ export default function HistoryPage() {
                   <th className="table-th">Regions</th>
                   <th className="table-th">Created</th>
                   <th className="table-th">Status</th>
-                  <th className="table-th w-24" />
+                  <th className="table-th w-28" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -175,13 +179,25 @@ export default function HistoryPage() {
                     <td className="table-td">
                       <StatusBadge status={a.status} />
                     </td>
-                    <td className="table-td text-right">
-                      <Link
-                        to={`/analysis/${a.analysis_id}`}
-                        className="text-sm text-secondary hover:text-secondary-hover font-medium inline-flex items-center gap-1"
-                      >
-                        Open <Icon name="chevronRight" size={14} />
-                      </Link>
+                    <td className="table-td text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <Link
+                          to={`/analysis/${a.analysis_id}`}
+                          className="text-sm text-secondary hover:text-secondary-hover font-medium inline-flex items-center gap-1"
+                        >
+                          Open <Icon name="chevronRight" size={14} />
+                        </Link>
+                        {!user?.is_demo && canDelete(a.status) && (
+                          <button
+                            onClick={() => setToDelete(a.analysis_id)}
+                            className="icon-btn p-1.5 text-muted hover:text-danger"
+                            aria-label={`Delete ${a.analysis_id}`}
+                            title="Delete"
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -195,6 +211,14 @@ export default function HistoryPage() {
           )}
         </Card>
       )}
+      <DeleteAnalysisDialog
+        analysisId={toDelete}
+        onClose={() => setToDelete(null)}
+        onDeleted={(uid) => {
+          setToDelete(null)
+          setHistory((list) => list.filter((x) => x.analysis_id !== uid))
+        }}
+      />
     </div>
   )
 }

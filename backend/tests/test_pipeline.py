@@ -176,3 +176,79 @@ def test_stale_worker_cannot_overwrite_new_owner(client, setup):
     db.close()
     st = client.get(f"{API}/analyses/{uid}/status", headers=headers).json()
     assert st["status"] == "PREPROCESSING" and st["error_code"] is None
+
+
+# ---- delete ---------------------------------------------------------------------------
+def test_delete_removes_analysis_and_images(client, setup):
+    from app.core.storage import get_storage
+    from app.models.AreaOfInterest import AreaOfInterest
+    from app.models.Analysis import ChangeRegion
+
+    headers, make = setup
+    _, db, a, uid = make(SCENES)
+    analysis_service.run_analysis(db, a)
+    area_id, analysis_id = a.area_id, a.id
+    db.close()
+    assert get_storage().get(f"{uid}/overlay.png") is not None
+
+    r = client.delete(f"{API}/analyses/{uid}", headers=headers)
+    assert r.status_code == 204, r.text
+
+    assert client.get(f"{API}/analyses/{uid}", headers=headers).status_code == 404
+    assert uid not in [x["analysis_id"] for x in client.get(f"{API}/analyses", headers=headers).json()]
+    for name in ("before.png", "after.png", "mask.png", "overlay.png"):
+        assert get_storage().get(f"{uid}/{name}") is None
+    db = SessionLocal()
+    assert db.query(ChangeRegion).filter_by(analysis_id=analysis_id).count() == 0
+    assert db.get(AreaOfInterest, area_id) is None  # its own area went with it
+    db.close()
+    # Deleting again is a clean 404, not an error.
+    assert client.delete(f"{API}/analyses/{uid}", headers=headers).status_code == 404
+
+
+def test_delete_refuses_running_analysis(client, setup):
+    headers, make = setup
+    _, db, a, uid = make(SCENES)  # claimed by a worker: status DOWNLOADING
+    db.close()
+    r = client.delete(f"{API}/analyses/{uid}", headers=headers)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "ANALYSIS_RUNNING"
+    assert client.get(f"{API}/analyses/{uid}", headers=headers).status_code == 200
+
+
+def test_delete_failed_analysis_keeps_area_used_by_retry(client, setup):
+    headers, make = setup
+    _, db, a, uid = make([])  # no scenes: fails
+    with pytest.raises(Exception):
+        analysis_service.run_analysis(db, a)
+    area_id = a.area_id
+    db.close()
+    # A retry of the same area is still queued.
+    pid = client.get(f"{API}/analyses/{uid}", headers=headers).json()["project_id"]
+    body = {"area_id": area_id, "before_date": "2024-01-15", "after_date": "2024-06-15"}
+    retry = client.post(f"{API}/projects/{pid}/analyses", json=body, headers=headers).json()["analysis_id"]
+
+    assert client.delete(f"{API}/analyses/{uid}", headers=headers).status_code == 204
+    assert client.get(f"{API}/analyses/{retry}", headers=headers).status_code == 200
+    # Queued analyses aren't running yet, so they can be deleted too.
+    assert client.delete(f"{API}/analyses/{retry}", headers=headers).status_code == 204
+
+
+def test_delete_is_owner_only(client, setup):
+    headers, make = setup
+    _, db, a, uid = make(SCENES)
+    analysis_service.run_analysis(db, a)
+    db.close()
+    other, _ = register(client)
+    assert client.delete(f"{API}/analyses/{uid}", headers=other).status_code == 404
+    assert client.get(f"{API}/analyses/{uid}", headers=headers).status_code == 200
+
+
+def test_demo_workspace_cannot_delete(client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "demo_enabled", True)
+    r = client.post(f"{API}/auth/demo")
+    assert r.status_code == 200, r.text
+    demo = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    r = client.delete(f"{API}/analyses/OX-2026-ANYTHING", headers=demo)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "DEMO_READ_ONLY"

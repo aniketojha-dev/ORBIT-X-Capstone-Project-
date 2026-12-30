@@ -49,6 +49,10 @@ class Storage:
         """Return the object's bytes, or None if it does not exist."""
         raise NotImplementedError
 
+    def delete(self, keys: list[str]) -> None:
+        """Remove objects. Keys that do not exist are ignored."""
+        raise NotImplementedError
+
     def status(self) -> dict:
         return {"backend": self.name}
 
@@ -78,6 +82,16 @@ class LocalStorage(Storage):
         except StorageError:
             return None
         return path.read_bytes() if path.is_file() else None
+
+    def delete(self, keys: list[str]) -> None:
+        for key in keys:
+            path = self._path(key)
+            path.unlink(missing_ok=True)
+            # Drop the analysis folder once it is empty.
+            try:
+                path.parent.rmdir()
+            except OSError:
+                pass
 
 
 class SupabaseStorage(Storage):
@@ -157,6 +171,16 @@ class SupabaseStorage(Storage):
         if r.status_code in (400, 404):  # Supabase answers 400 "not found" for missing objects
             return None
         raise StorageError(f"download of {key} failed: {r.status_code} {r.text[:200]}")
+
+    def delete(self, keys: list[str]) -> None:
+        if not keys:
+            return
+        for key in keys:
+            _check_key(key)
+        # Supabase removes several objects in one call; missing ones are skipped.
+        r = self._send("DELETE", f"{self.base}/object/{self.bucket}", json={"prefixes": keys})
+        if r.status_code not in (200, 204, 404):
+            raise StorageError(f"delete failed: {r.status_code} {r.text[:200]}")
 
     def status(self) -> dict:
         return {"backend": self.name, "bucket": self.bucket}

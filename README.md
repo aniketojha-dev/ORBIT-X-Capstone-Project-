@@ -257,6 +257,7 @@ Base path: `/api/v1`
 | `GET` | `/analyses/{uid}/status` | Poll analysis status/progress (lightweight) |
 | `GET` | `/analyses/{uid}` | Full result payload |
 | `GET` | `/analyses/{uid}/images/{name}` | Serve output PNG (`before`, `after`, `mask`, `overlay`) |
+| `DELETE` | `/analyses/{uid}` | Delete an analysis and its images (not while running; not in the demo) |
 | `GET` | `/analyses?limit=&offset=&status=` | Paged summary list for the current user |
 
 Errors always use `{"success": false, "error": {"code", "message", "fields?"}}`.

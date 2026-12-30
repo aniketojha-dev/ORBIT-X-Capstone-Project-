@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { PIPELINE, statusLabel, isRunning, isTerminal } from '../lib/status'
+import { PIPELINE, statusLabel, isRunning, isTerminal, canDelete } from '../lib/status'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
 import Icon from '../components/ui/Icon'
@@ -16,6 +16,8 @@ import { SkeletonCard } from '../components/ui/Skeleton'
 import { Tabs } from '../components/ui/Tabs'
 import MapView, { colorForScore } from '../components/MapView'
 import { formatArea } from '../lib/geo'
+import DeleteAnalysisDialog from '../components/analysis/DeleteAnalysisDialog'
+import { useAuth } from '../context/AuthContext'
 
 const RETRY_ACTIONS = {
   SATELLITE_AUTH_FAILED: {
@@ -73,6 +75,8 @@ function normalizeResult(res) {
 export default function AnalysisPage() {
   const { analysisUid } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -234,8 +238,21 @@ export default function AnalysisPage() {
             {result.created_at && <span className="ml-2">· {new Date(result.created_at).toLocaleString()}</span>}
           </p>
         </div>
-        {running && <Button variant="outline" icon="refresh" onClick={fetchResult}>Refresh</Button>}
+        <div className="flex items-center gap-2">
+          {running && <Button variant="outline" icon="refresh" onClick={fetchResult}>Refresh</Button>}
+          {!user?.is_demo && canDelete(result.status) && (
+            <Button variant="ghost" icon="trash" onClick={() => setConfirmDelete(true)}>
+              Delete
+            </Button>
+          )}
+        </div>
       </div>
+
+      <DeleteAnalysisDialog
+        analysisId={confirmDelete ? result.analysis_id : null}
+        onClose={() => setConfirmDelete(false)}
+        onDeleted={() => navigate('/history', { replace: true })}
+      />
 
       {/* Pipeline / status panels (covers running, unknown, cancelled, failed) */}
       <StatusPanel
