@@ -9,18 +9,7 @@ export const NAV_SECTIONS = [
     ],
   },
   {
-    label: 'Library',
-    items: [
-      { label: 'Saved Areas', path: '/areas', icon: 'saved' },
-      { label: 'Reports', path: '/reports', icon: 'reports' },
-      { label: 'Datasets', path: '/datasets', icon: 'datasets' },
-    ],
-  },
-  {
-    label: 'System',
-    items: [
-      { label: 'Alerts', path: '/alerts', icon: 'alerts' },
-      { label: 'Settings', path: '/settings', icon: 'settings' },
-    ],
+    label: 'You',
+    items: [{ label: 'Account', path: '/account', icon: 'user' }],
   },
 ]

@@ -133,7 +133,7 @@ export default function DashboardPage() {
             <div className="space-y-2">
               <QuickAction icon="analysis" label="New Analysis" desc="Run change detection" onClick={() => navigate('/analysis')} />
               <QuickAction icon="history" label="History" desc="Browse past runs" onClick={() => navigate('/history')} />
-              <QuickAction icon="reports" label="Reports" desc="Export and share" onClick={() => navigate('/reports')} />
+              <QuickAction icon="user" label="Account" desc="Profile and workspace info" onClick={() => navigate('/account')} />
             </div>
           </Card>
 
