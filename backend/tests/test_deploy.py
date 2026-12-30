@@ -127,3 +127,20 @@ def test_demo_sign_in_is_rate_limited(client, monkeypatch):
 def test_health_reports_storage_backend(client):
     body = client.get(f"{API}/health").json()
     assert body["storage"] == "local" and body["demo"] is False
+
+
+def test_supabase_delete_removes_objects_in_one_call():
+    import json as _json
+    calls = []
+
+    def handler(request):
+        calls.append((request.method, request.url.path, _json.loads(request.content or b"null")))
+        return httpx.Response(200, json=[])
+
+    store = SupabaseStorage("https://proj.supabase.co", "sb_secret_abc", "outputs",
+                            transport=httpx.MockTransport(handler))
+    store.delete(["OX-1/before.png", "OX-1/overlay.png"])
+    assert calls == [("DELETE", "/storage/v1/object/outputs",
+                      {"prefixes": ["OX-1/before.png", "OX-1/overlay.png"]})]
+    with pytest.raises(StorageError):
+        store.delete(["../escape.png"])

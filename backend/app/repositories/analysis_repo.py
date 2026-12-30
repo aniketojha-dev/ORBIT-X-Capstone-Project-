@@ -2,10 +2,11 @@ import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import selectinload
 
 from app.models.Analysis import Analysis, ChangeRegion
+from app.models.AreaOfInterest import AreaOfInterest
 
 RUNNING_STATUSES = (
     "DOWNLOADING",
@@ -100,6 +101,32 @@ class AnalysisRepository:
             Analysis.user_id == user_id, Analysis.status.in_(ACTIVE_STATUSES)
         )
         return int(db.execute(q).scalar_one())
+
+    @staticmethod
+    def delete_finished(db, analysis: Analysis) -> bool:
+        """Delete an analysis that is not being processed: finished, failed or
+        still waiting in the queue. The status check is part of the DELETE, so
+        a worker can never be processing a row that disappears under it.
+        Returns False if the analysis is running (or already gone)."""
+        area_id = analysis.area_id
+        res = db.execute(
+            delete(Analysis)
+            .where(Analysis.id == analysis.id, Analysis.status.not_in(RUNNING_STATUSES))
+            .execution_options(synchronize_session=False)
+        )
+        if res.rowcount != 1:
+            db.rollback()
+            return False
+        db.execute(delete(ChangeRegion).where(ChangeRegion.analysis_id == analysis.id))
+        # Each analysis normally gets its own area; drop it unless a retry still uses it.
+        still_used = db.execute(
+            select(func.count()).select_from(Analysis).where(Analysis.area_id == area_id)
+        ).scalar_one()
+        if not still_used:
+            db.execute(delete(AreaOfInterest).where(AreaOfInterest.id == area_id))
+        db.commit()
+        db.expunge(analysis)
+        return True
 
     # ---- pipeline updates ------------------------------------------------------
     @staticmethod

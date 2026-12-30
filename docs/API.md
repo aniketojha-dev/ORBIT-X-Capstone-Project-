@@ -246,6 +246,17 @@ Serves a rendered output image. `image_name` ∈ `before.png`, `after.png`, `mas
 Returns `AnalysisResultOut[]` for every analysis in the caller's workspace (newest
 first). Used by the dashboard, history, and analysis pages.
 
+### `DELETE /analyses/{analysis_uid}`
+
+Deletes one of the caller's analyses with its change regions and output images,
+and its area of interest when no other analysis uses it. Returns `204 No Content`.
+
+| Status | Code | When |
+|---|---|---|
+| `404` | `ANALYSIS_NOT_FOUND` | No such analysis in the caller's workspace (also after it was deleted) |
+| `409` | `ANALYSIS_RUNNING` | A worker is processing it. Queued analyses can be deleted. |
+| `403` | `DEMO_READ_ONLY` | The shared demo account, so visitors can't remove the example |
+
 ---
 
 ## Error Format
