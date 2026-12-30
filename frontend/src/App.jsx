@@ -1,16 +1,17 @@
-import { Suspense, lazy } from 'react'
+import { Suspense } from 'react'
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import AppShell from './components/layout/AppShell'
 import ErrorBoundary from './components/ErrorBoundary'
+import lazyWithRetry from './lib/lazyWithRetry'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
-import HistoryPage from './pages/HistoryPage'
-import PlaceholderPage from './pages/PlaceholderPage'
 
-const DashboardPage = lazy(() => import('./pages/DashboardPage'))
-const NewAnalysisPage = lazy(() => import('./pages/NewAnalysisPage'))
-const AnalysisPage = lazy(() => import('./pages/AnalysisPage'))
+const DashboardPage = lazyWithRetry(() => import('./pages/DashboardPage'))
+const NewAnalysisPage = lazyWithRetry(() => import('./pages/NewAnalysisPage'))
+const AnalysisPage = lazyWithRetry(() => import('./pages/AnalysisPage'))
+const HistoryPage = lazyWithRetry(() => import('./pages/HistoryPage'))
+const AccountPage = lazyWithRetry(() => import('./pages/AccountPage'))
 
 function RequireAuth({ children }) {
   const { user } = useAuth()
@@ -86,55 +87,17 @@ export default function App() {
         }
       />
       <Route
-        path="/areas"
+        path="/account"
         element={
           <RequireAuth>
             <Shelled>
-              <PlaceholderPage title="Saved Areas" icon="saved" />
+              <AccountPage />
             </Shelled>
           </RequireAuth>
         }
       />
-      <Route
-        path="/reports"
-        element={
-          <RequireAuth>
-            <Shelled>
-              <PlaceholderPage title="Reports" icon="reports" />
-            </Shelled>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/datasets"
-        element={
-          <RequireAuth>
-            <Shelled>
-              <PlaceholderPage title="Datasets" icon="datasets" />
-            </Shelled>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/alerts"
-        element={
-          <RequireAuth>
-            <Shelled>
-              <PlaceholderPage title="Alerts" icon="alerts" />
-            </Shelled>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <RequireAuth>
-            <Shelled>
-              <PlaceholderPage title="Settings" icon="settings" />
-            </Shelled>
-          </RequireAuth>
-        }
-      />
+      {/* Old links to removed placeholder pages land on the closest real page. */}
+      <Route path="/settings" element={<Navigate to="/account" replace />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

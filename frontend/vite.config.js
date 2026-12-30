@@ -13,6 +13,10 @@ export default defineConfig({
     },
   },
   build: {
+    // maplibre-gl alone is ~800 kB (218 kB gzipped). It is split into its own
+    // file, only needed on the two map pages, prefetched when idle and cached
+    // for a year, so the size warning is expected for that one file.
+    chunkSizeWarningLimit: 850,
     rollupOptions: {
       output: {
         manualChunks: {

@@ -6,6 +6,8 @@ import { NAV_SECTIONS } from '../../lib/navigation'
 import Icon from '../ui/Icon'
 import Tooltip from '../ui/Tooltip'
 import Dropdown, { DropdownItem, DropdownDivider } from '../ui/Dropdown'
+import { REPO_URL } from '../../lib/links'
+import { importWithRetry } from '../../lib/lazyWithRetry'
 
 function BrandMark() {
   return (
@@ -117,6 +119,19 @@ export default function AppShell({ children }) {
     checkProvider()
   }, [checkProvider])
 
+  // The map library is the biggest download in the app. Fetch it in the
+  // background once the current page is idle, so New Analysis and the results
+  // page open without waiting for it. The browser caches it for a year.
+  useEffect(() => {
+    const prefetch = () => importWithRetry(() => import('../MapView')).catch(() => {})
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(prefetch, { timeout: 5000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(prefetch, 2500)
+    return () => clearTimeout(id)
+  }, [])
+
   const handleLogout = () => {
     logout()
     navigate('/login', { replace: true })
@@ -126,11 +141,6 @@ export default function AppShell({ children }) {
     <div className="flex flex-col h-full">
       <div className="px-4 py-5 flex items-center justify-between">
         <BrandMark />
-        {collapsed && (
-          <Tooltip label={undefined}>
-            <span className="hidden">{collapsed ? '' : ''}</span>
-          </Tooltip>
-        )}
       </div>
       <div className="flex-1 overflow-y-auto">
         <Sidebar collapsed={collapsed} onNavigate={() => setMobileOpen(false)} />
@@ -192,7 +202,7 @@ export default function AppShell({ children }) {
               </span>
               <input
                 className="input pl-9 py-2"
-                placeholder="Search analyses, areas, reports…"
+                placeholder="Search analyses…"
                 aria-label="Search"
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
@@ -207,9 +217,16 @@ export default function AppShell({ children }) {
           <div className="flex-1 md:hidden" />
 
           <div className="flex items-center gap-1">
-            <HeaderIconButton icon="bell" label="Notifications" />
-            <HeaderIconButton icon="help" label="Help" />
-            <HeaderIconButton icon="settings" label="Settings" onClick={() => navigate('/settings')} />
+            <a
+              href={`${REPO_URL}#readme`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="icon-btn"
+              aria-label="Help and documentation (opens in a new tab)"
+              title="Help and documentation"
+            >
+              <Icon name="help" size={19} />
+            </a>
           </div>
 
           <div className="ml-1 h-8 w-px bg-white/10" />
@@ -235,9 +252,8 @@ export default function AppShell({ children }) {
             }
             width="w-60"
           >
-            <DropdownItem icon="user">My Profile</DropdownItem>
-            <DropdownItem icon="settings" onClick={() => navigate('/settings')}>
-              Settings
+            <DropdownItem icon="user" onClick={() => navigate('/account')}>
+              Account
             </DropdownItem>
             <DropdownDivider />
             <DropdownItem icon="logout" danger onClick={handleLogout}>
@@ -267,18 +283,5 @@ export default function AppShell({ children }) {
         <main className="flex-1 overflow-y-auto lg:rounded-2xl">{children}</main>
       </div>
     </div>
-  )
-}
-
-function HeaderIconButton({ icon, label, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className="icon-btn relative"
-      aria-label={label}
-      title={label}
-    >
-      <Icon name={icon} size={19} />
-    </button>
   )
 }
