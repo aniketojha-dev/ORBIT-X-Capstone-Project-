@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.orm import selectinload
 
-from app.models.Analysis import Analysis, ChangeRegion
-from app.models.AreaOfInterest import AreaOfInterest
+from app.models.analysis import Analysis, ChangeRegion
+from app.models.area_of_interest import AreaOfInterest
 
 RUNNING_STATUSES = (
     "DOWNLOADING",

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_project_or_404
 from app.core.database import get_db
 from app.geospatial.validate import validate_aoi
-from app.models.User import User
+from app.models.user import User
 from app.repositories.aoi_repo import AOIRepository
 from app.schemas.aoi import AOICreate, AOIOut
 

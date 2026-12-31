@@ -144,21 +144,36 @@ ORBIT-X/
 │   │   ├── services/       # analysis orchestration, explanation & report
 │   │   ├── workers/        # background job runner
 │   │   └── main.py         # FastAPI app entrypoint
+│   ├── migrations/         # Alembic database migrations
+│   ├── tests/              # pytest suite (offline)
 │   ├── .env.example        # configuration template
-│   ├── requirements.txt
-│   └── smoke_test.py       # end-to-end golden-path test
+│   ├── Dockerfile          # production image (Render)
+│   ├── requirements.txt    # pinned runtime dependencies
+│   ├── requirements-dev.txt
+│   ├── ruff.toml           # lint settings
+│   └── smoke_test.py       # golden path against the live archive
 ├── frontend/
 │   ├── src/
 │   │   ├── api/            # fetch client
 │   │   ├── components/     # UI kit, layout, maps, analysis widgets
-│   │   ├── context/        # auth context
+│   │   ├── context/        # auth, server and satellite status
 │   │   ├── lib/            # geo helpers, status mapping, navigation
 │   │   ├── pages/          # Dashboard, New Analysis, Analysis, History, auth
 │   │   ├── App.jsx
 │   │   └── main.jsx
+│   ├── e2e/                # Playwright end-to-end tests
+│   ├── public/             # favicon, robots.txt
+│   ├── eslint.config.js
+│   ├── playwright.config.js
 │   ├── package.json
+│   ├── vercel.json         # hosting and security headers
 │   └── vite.config.js
-├── docs/                   # architecture, API reference, sample assets
+├── .github/workflows/      # CI and the daily health check
+├── docs/                   # architecture, API reference, deployment, sample assets
+├── render.yaml             # Render blueprint for the API
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── SECURITY.md
 └── LICENSE
 ```
 
@@ -272,40 +287,37 @@ Full details: [`docs/API.md`](docs/API.md).
 
 ## Testing
 
-Offline test suite (no network needed): change detection, sensors/cloud masks, API auth
-and validation, ownership isolation, the durable job queue, the full pipeline with a fake
-catalogue, and database migrations.
+Run everything from the repository root:
 
 ```bash
+# Backend: lint, 79 offline tests, dependency audit
 cd backend
 pip install -r requirements-dev.txt
+ruff check .
 python -m pytest -q
-```
+pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940   # see SECURITY.md
 
-Frontend tests (Vitest + Testing Library): the API client, page-load retries, the
-account security screen, the server status badge, date formatting and routing.
-
-Database migrations are tested in both directions: every migration is applied, rolled
-back to an empty database and re-applied, and the schema must come back identical.
-
-```bash
-cd frontend
+# Frontend: lint, unit tests, build, end-to-end
+cd ../frontend
+npm ci
+npm run lint
 npm test
+npm run build
+npx playwright install chromium   # first time only
+E2E_PYTHON=python npm run e2e      # starts the API and the site, desktop + phone
 ```
 
-GitHub Actions runs both test suites, the frontend build and a Docker check on every
-push and pull request.
+| Suite | What it covers |
+|---|---|
+| Backend (pytest) | Change detection and thresholds, sensors and cloud masks, API auth and validation, users isolated from each other, the durable job queue, the full pipeline with a fake catalogue, migrations applied, rolled back and re-applied |
+| Frontend (Vitest) | API client errors, page-load retries, account security, server status, date formatting, safe sign-in redirects, routing |
+| End-to-end (Playwright) | Sign-in page and server status, redirect to sign-in and back, registering and moving through the app, wrong-password messages, users not reaching each other's analyses |
+| Docker (CI) | Builds the production image, boots it, and runs a real analysis inside it with the free plan's 512 MB limit |
 
-An end-to-end smoke test against the **live** Planetary Computer archive exercises the golden
-path — register → project → AOI → satellite search → queued analysis → poll to completion →
-result & image retrieval (start the API first):
-
-```bash
-python smoke_test.py
-```
-
-A successful run prints `SMOKE TEST PASSED` and verifies all four output images return
-`200 image/png`.
+GitHub Actions runs all of these, plus the dependency audits, on every push and pull
+request. `backend/smoke_test.py` runs the golden path against the **live** satellite
+archive (start the API first); it prints `SMOKE TEST PASSED` when all four output images
+come back as `200 image/png`.
 
 ---
 
@@ -338,6 +350,20 @@ storage on **Supabase**, and the frontend on **Vercel**, with a one-click public
 GitHub Actions tests every change and builds and boots the Docker image; Render redeploys
 the API once CI passes on `main`.
 Step-by-step guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Known Limitations
+
+- **Free hosting:** the Render free server sleeps after 15 minutes without visitors and
+  takes up to a minute to wake. Without Supabase configured, its SQLite database and
+  images reset on every restart; the demo recreates itself, registered accounts do not.
+- **One analysis at a time** on the 512 MB free server; areas are limited to 100 km².
+- **One satellite source:** Microsoft Planetary Computer. If it is down, new analyses
+  fail with a clear message; existing results still open.
+- **Accounts:** no password reset or email verification (needs an email service); the
+  sign-in token is kept in browser storage for one day.
+- **Detection:** classical change-vector analysis with spectral indices, at 10–30 m
+  resolution. It finds where the surface changed, not what each object is.
+- **Monitoring:** a daily health check emails the owner; there is no error tracking.
 
 ## Roadmap
 

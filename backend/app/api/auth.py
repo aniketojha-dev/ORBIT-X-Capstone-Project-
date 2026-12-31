@@ -12,7 +12,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError, Unauth
 from app.core.rate_limit import client_ip, limiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.core.storage import StorageError, get_storage
-from app.models.User import User
+from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.auth import (
     ChangePasswordRequest,

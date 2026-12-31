@@ -16,8 +16,8 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.geospatial.validate import validate_aoi
-from app.models.Analysis import Analysis
-from app.models.User import User
+from app.models.analysis import Analysis
+from app.models.user import User
 from app.repositories.analysis_repo import ACTIVE_STATUSES, AnalysisRepository
 from app.repositories.aoi_repo import AOIRepository
 from app.repositories.project_repo import ProjectRepository

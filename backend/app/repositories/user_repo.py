@@ -1,4 +1,4 @@
-from app.models.User import User
+from app.models.user import User
 
 
 class UserRepository:
@@ -35,9 +35,9 @@ class UserRepository:
         returns the deleted analyses' uids, so their images can be removed."""
         from sqlalchemy import delete, select
 
-        from app.models.Analysis import Analysis, ChangeRegion
-        from app.models.AreaOfInterest import AreaOfInterest
-        from app.models.Project import Project
+        from app.models.analysis import Analysis, ChangeRegion
+        from app.models.area_of_interest import AreaOfInterest
+        from app.models.project import Project
         from app.repositories.analysis_repo import RUNNING_STATUSES
 
         rows = db.execute(select(Analysis.id, Analysis.analysis_uid).where(Analysis.user_id == user.id)).all()

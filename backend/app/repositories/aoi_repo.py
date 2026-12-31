@@ -1,4 +1,4 @@
-from app.models.AreaOfInterest import AreaOfInterest
+from app.models.area_of_interest import AreaOfInterest
 
 
 class AOIRepository:

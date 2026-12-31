@@ -7,8 +7,8 @@ from app.core.database import Base
 from app.models.base import TimestampMixin
 
 if TYPE_CHECKING:
-    from app.models.Analysis import Analysis
-    from app.models.Project import Project
+    from app.models.analysis import Analysis
+    from app.models.project import Project
 
 
 class AreaOfInterest(Base, TimestampMixin):

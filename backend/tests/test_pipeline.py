@@ -5,7 +5,7 @@ import pytest
 from app.core.database import SessionLocal
 from app.core.errors import AppError, InsufficientDataError
 from app.geospatial.raster import SceneData
-from app.models.Analysis import Analysis
+from app.models.analysis import Analysis
 from app.repositories.analysis_repo import AnalysisRepository
 from app.schemas.satellite import SceneOut
 from app.services import analysis_service
@@ -181,8 +181,8 @@ def test_stale_worker_cannot_overwrite_new_owner(client, setup):
 # ---- delete ---------------------------------------------------------------------------
 def test_delete_removes_analysis_and_images(client, setup):
     from app.core.storage import get_storage
-    from app.models.Analysis import ChangeRegion
-    from app.models.AreaOfInterest import AreaOfInterest
+    from app.models.analysis import ChangeRegion
+    from app.models.area_of_interest import AreaOfInterest
 
     headers, make = setup
     _, db, a, uid = make(SCENES)

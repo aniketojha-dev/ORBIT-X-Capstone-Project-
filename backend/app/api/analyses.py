@@ -23,8 +23,8 @@ from app.core.errors import (
 )
 from app.core.rate_limit import limiter
 from app.core.storage import StorageError, get_storage
-from app.models.Analysis import Analysis
-from app.models.User import User
+from app.models.analysis import Analysis
+from app.models.user import User
 from app.repositories.analysis_repo import AnalysisRepository
 from app.satellite import check_provider_config
 from app.schemas.analysis import (

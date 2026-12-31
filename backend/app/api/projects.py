@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.User import User
+from app.models.user import User
 from app.repositories.project_repo import ProjectRepository
 from app.schemas.project import ProjectCreate, ProjectOut
 

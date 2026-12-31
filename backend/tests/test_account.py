@@ -3,8 +3,8 @@ import jwt
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models.Analysis import Analysis
-from app.models.User import User
+from app.models.analysis import Analysis
+from app.models.user import User
 from tests.conftest import make_area, register
 
 API = "/api/v1"

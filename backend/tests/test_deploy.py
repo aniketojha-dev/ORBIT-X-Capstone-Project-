@@ -5,7 +5,7 @@ import pytest
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.storage import LocalStorage, StorageError, SupabaseStorage
-from app.models.Analysis import Analysis
+from app.models.analysis import Analysis
 from app.services import demo_service
 
 API = "/api/v1"
