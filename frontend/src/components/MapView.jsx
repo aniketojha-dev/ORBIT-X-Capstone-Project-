@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import * as maplibregl from 'maplibre-gl'
+import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import Icon from './ui/Icon'
 import Tooltip from './ui/Tooltip'
@@ -60,13 +60,17 @@ export const BASE_STYLES = {
 const AOI_FILL = '#2dd4bf'
 const AOI_LINE = '#5eead4'
 
-function ensureLayers(map, hasAoi, hasRegions) {
+// Sources and layers always exist once the style is ready (empty sources draw
+// nothing); later data only has to be handed to the source. Creating the layers
+// only when data was already present meant an area drawn or picked after the
+// map loaded was never shown.
+function ensureLayers(map) {
   if (!map || !map.isStyleLoaded()) return
   // AOI source/layers
   if (!map.getSource('aoi')) {
     map.addSource('aoi', { type: 'geojson', data: emptyFC() })
   }
-  if (hasAoi) {
+  {
     if (!map.getLayer('aoi-fill')) {
       map.addLayer({ id: 'aoi-fill', type: 'fill', source: 'aoi', paint: { 'fill-color': AOI_FILL, 'fill-opacity': 0.18 } })
     }
@@ -78,7 +82,7 @@ function ensureLayers(map, hasAoi, hasRegions) {
   if (!map.getSource('regions')) {
     map.addSource('regions', { type: 'geojson', data: emptyFC() })
   }
-  if (hasRegions) {
+  {
     if (!map.getLayer('regions-fill')) {
       map.addLayer({
         id: 'regions-fill',
@@ -139,8 +143,7 @@ export default function MapView({
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
     mapInstance.current = map
 
-    const onStyleData = () =>
-      ensureLayers(map, !!aoiRef.current, (regionsRef.current || []).length > 0)
+    const onStyleData = () => ensureLayers(map)
     // Re-apply current AOI / regions once the style is ready: they may have
     // arrived before it finished loading (or a basemap switch reset sources).
     const applyData = () => {
@@ -179,32 +182,26 @@ export default function MapView({
   // ---- update aoi on prop change ----
   useEffect(() => {
     aoiRef.current = aoi
-    const map = mapInstance.current
-    if (map && map.isStyleLoaded() && map.getSource('aoi')) {
-      map.getSource('aoi').setData({
-        type: 'FeatureCollection',
-        features: aoi ? [{ type: 'Feature', geometry: aoi }] : [],
-      })
-    }
+    // No isStyleLoaded() check: it is false while tiles load (for example
+    // during the zoom to a picked sample place). If the source does not exist
+    // yet, the load handler applies aoiRef.
+    mapInstance.current?.getSource('aoi')?.setData({
+      type: 'FeatureCollection',
+      features: aoi ? [{ type: 'Feature', geometry: aoi }] : [],
+    })
   }, [aoi])
 
   // ---- update regions on prop change ----
   useEffect(() => {
     regionsRef.current = regions || []
-    const map = mapInstance.current
-    if (!map || !map.isStyleLoaded()) return
-    if (!map.getSource('regions')) {
-      ensureLayers(map, !!aoiRef.current, (regions || []).length > 0)
-    }
-    const src = map.getSource('regions')
-    if (!src) return
+    const src = mapInstance.current?.getSource('regions')
+    if (!src) return // applied by the load handler
     const features = (regions || []).map((r) => ({
       type: 'Feature',
       geometry: r.geometry,
       properties: { color: colorForScore(r.change_score) },
     }))
     src.setData({ type: 'FeatureCollection', features })
-    ensureLayers(map, !!aoiRef.current, (regions || []).length > 0)
   }, [regions])
 
   // ---- tool ref sync ----
@@ -213,9 +210,7 @@ export default function MapView({
   }, [tool])
 
   const setAoiData = useCallback((polygon) => {
-    const map = mapInstance.current
-    if (!map || !map.isStyleLoaded() || !map.getSource('aoi')) return
-    map.getSource('aoi').setData({
+    mapInstance.current?.getSource('aoi')?.setData({
       type: 'FeatureCollection',
       features: polygon ? [{ type: 'Feature', geometry: polygon }] : [],
     })
