@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from app.geospatial import detect_change, ndvi, otsu_threshold, summarize
-from tests.synthetic import BARE_BUILT, VEGETATION, WATER, paint, scene
+from tests.synthetic import BARE_BUILT, WATER, paint, scene
 
 KW = dict(min_magnitude=0.08, min_region_pixels=20)
 

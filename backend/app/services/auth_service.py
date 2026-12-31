@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.errors import UnauthorizedError
 from app.core.security import decode_access_token
-from app.models.User import User
+from app.models.user import User
 from app.repositories.user_repo import UserRepository
 
 bearer_scheme = HTTPBearer(auto_error=False)

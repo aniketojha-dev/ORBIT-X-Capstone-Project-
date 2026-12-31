@@ -13,11 +13,11 @@ import socket
 import threading
 import time
 import uuid
-from typing import Callable
+from collections.abc import Callable
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models.Analysis import Analysis
+from app.models.analysis import Analysis
 from app.repositories.analysis_repo import AnalysisRepository, OwnershipLostError
 
 log = logging.getLogger("orbitx.worker")

@@ -1,7 +1,7 @@
 """Shared FastAPI dependencies."""
 from app.core.errors import NotFoundError
-from app.models.AreaOfInterest import AreaOfInterest
-from app.models.Project import Project
+from app.models.area_of_interest import AreaOfInterest
+from app.models.project import Project
 from app.repositories.aoi_repo import AOIRepository
 from app.repositories.project_repo import ProjectRepository
 from app.services.auth_service import get_current_user  # noqa: F401

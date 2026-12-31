@@ -1,0 +1,10 @@
+# Lint settings for the backend (run: ruff check .)
+target-version = "py312"
+line-length = 110
+extend-exclude = ["migrations/versions"]
+
+[lint]
+# Pyflakes, pycodestyle errors/warnings, bugbear, import order, pyupgrade.
+select = ["F", "E", "W", "B", "I", "UP"]
+# B008: FastAPI's Depends() in defaults is the framework's intended style.
+ignore = ["B008", "E501"]

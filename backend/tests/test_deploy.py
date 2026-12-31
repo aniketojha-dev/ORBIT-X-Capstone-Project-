@@ -5,7 +5,7 @@ import pytest
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.storage import LocalStorage, StorageError, SupabaseStorage
-from app.models.Analysis import Analysis
+from app.models.analysis import Analysis
 from app.services import demo_service
 
 API = "/api/v1"
@@ -148,6 +148,7 @@ def test_supabase_delete_removes_objects_in_one_call():
 
 def test_production_refuses_a_weak_or_default_secret():
     import pytest
+
     from app.core.config import Settings
 
     for weak in ("change-me-in-production", "short-secret"):

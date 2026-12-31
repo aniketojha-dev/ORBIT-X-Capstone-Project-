@@ -449,7 +449,6 @@ function ImageryStep({ beforeDate, afterDate, setBeforeDate, setAfterDate, sourc
 function SceneList({ title, scenes, searching, selectedId, onPick, tone }) {
   // Picking exact images is optional: nothing to show until a search runs.
   if (!scenes && !searching) return null
-  const accent = tone === 'before' ? 'text-secondary border-secondary' : 'text-primary border-primary'
   return (
     <Card title={title} actions={<Badge tone={scenes && scenes.length ? 'muted' : 'outline'}>{scenes ? scenes.length : '—'} found</Badge>}>
       {searching ? (

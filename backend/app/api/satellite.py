@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.rate_limit import limiter
-from app.models.User import User
+from app.models.user import User
 from app.satellite import get_provider, provider_status
 from app.schemas.satellite import SceneOut, SceneSearchQuery
 

@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 
 from tests.conftest import make_area, register
 
@@ -130,9 +130,10 @@ def test_image_name_whitelist(client):
 def test_created_at_always_has_a_utc_offset():
     # SQLite drops time zones; without an offset browsers read the time as
     # local, so "Created" and "Finished" disagreed by the user's UTC offset.
+    from datetime import datetime
+
     from app.api.analyses import _utc_iso
-    from datetime import datetime, timezone
 
     assert _utc_iso(datetime(2026, 12, 31, 14, 1)).endswith("+00:00")
-    assert _utc_iso(datetime(2026, 12, 31, 14, 1, tzinfo=timezone.utc)) == "2026-12-31T14:01:00+00:00"
+    assert _utc_iso(datetime(2026, 12, 31, 14, 1, tzinfo=UTC)) == "2026-12-31T14:01:00+00:00"
     assert _utc_iso(None) is None

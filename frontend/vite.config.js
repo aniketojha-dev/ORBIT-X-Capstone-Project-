@@ -16,6 +16,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
     restoreMocks: true,
+    // Unit tests only; e2e/ is run by Playwright (npm run e2e).
+    include: ['src/**/*.test.{js,jsx}'],
   },
   preview: {
     port: 4173,
