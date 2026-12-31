@@ -10,6 +10,9 @@ export const NAV_SECTIONS = [
   },
   {
     label: 'You',
-    items: [{ label: 'Account', path: '/account', icon: 'user' }],
+    items: [
+      { label: 'Account', path: '/account', icon: 'user' },
+      { label: 'About ORBIT-X', path: '/about', icon: 'info' },
+    ],
   },
 ]

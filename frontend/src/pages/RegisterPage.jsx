@@ -82,6 +82,10 @@ export default function RegisterPage() {
             </Link>
           </p>
           <p className="text-xs text-muted mt-3 text-center">
+            <Link to="/about" className="hover:text-ink">
+              About ORBIT-X
+            </Link>
+            <span aria-hidden="true"> · </span>
             <Link to="/privacy" className="hover:text-ink">
               Privacy and data
             </Link>
