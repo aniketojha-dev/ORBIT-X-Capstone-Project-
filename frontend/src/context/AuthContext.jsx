@@ -75,8 +75,44 @@ export function AuthProvider({ children }) {
   // Shared public demo account (only offered when the server enables it).
   const demoLogin = useCallback(async () => startSession(await api.post('/auth/demo')), [startSession])
 
+  // Other devices are signed out; this one gets a fresh token and stays in.
+  const changePassword = useCallback(
+    async (currentPassword, newPassword) =>
+      startSession(
+        await api.post('/auth/change-password', { current_password: currentPassword, new_password: newPassword }),
+      ),
+    [startSession],
+  )
+
+  const logoutAll = useCallback(async () => {
+    await api.post('/auth/logout-all')
+    logout()
+  }, [logout])
+
+  const deleteAccount = useCallback(
+    async (password) => {
+      await api.del('/auth/me', { password })
+      logout()
+    },
+    [logout],
+  )
+
   return (
-    <AuthContext.Provider value={{ user, setUser, getToken, register, login, demoLogin, logout, sessionExpired }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        setUser,
+        getToken,
+        register,
+        login,
+        demoLogin,
+        logout,
+        logoutAll,
+        changePassword,
+        deleteAccount,
+        sessionExpired,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

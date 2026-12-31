@@ -1,23 +1,44 @@
-import { useId } from 'react'
+import { Children, cloneElement, isValidElement, useId } from 'react'
 import Icon from './Icon'
 
+/**
+ * Label, control, hint and error for one form field. The first child element
+ * (the input) gets the label's id, plus aria-describedby/aria-invalid, so
+ * screen readers announce the label, hint and error with the control.
+ */
 function FieldShell({ label, hint, error, required, children }) {
   const id = useId()
+  const noteId = `${id}-note`
+  const note = error || hint
+  let linked = false
+  const controls = Children.map(children, (child) => {
+    if (linked || !isValidElement(child)) return child
+    linked = true
+    return cloneElement(child, {
+      id: child.props.id || id,
+      'aria-describedby': note ? noteId : child.props['aria-describedby'],
+      'aria-invalid': error ? true : child.props['aria-invalid'],
+      'aria-required': required || child.props['aria-required'],
+    })
+  })
+  const controlId = linked ? Children.toArray(children).find(isValidElement)?.props.id || id : undefined
   return (
     <div className="space-y-1">
       {label && (
-        <label htmlFor={id} className="block text-sm font-medium text-ink-secondary">
+        <label htmlFor={controlId} className="block text-sm font-medium text-ink-secondary">
           {label}
           {required && <span className="text-danger ml-0.5">*</span>}
         </label>
       )}
-      {children && <div className="flex items-center gap-2">{children}</div>}
+      {controls && <div className="flex items-center gap-2">{controls}</div>}
       {error ? (
-        <p className="text-xs text-danger flex items-center gap-1 mt-1">
+        <p id={noteId} className="text-xs text-danger flex items-center gap-1 mt-1" role="alert">
           <Icon name="info" size={12} /> {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-muted mt-1">{hint}</p>
+        <p id={noteId} className="text-xs text-muted mt-1">
+          {hint}
+        </p>
       ) : null}
     </div>
   )

@@ -49,6 +49,37 @@ Response `200`:
 
 Returns the same `TokenOut` shape.
 
+### `GET /auth/me`
+
+The signed-in user: `{ "id", "email", "name", "is_demo" }`. A `401` with
+`TOKEN_REVOKED` means the session was ended by a password change or
+"sign out everywhere".
+
+### `POST /auth/change-password`
+
+```json
+{ "current_password": "old-secret1", "new_password": "new-secret2" }
+```
+
+Returns a fresh `TokenOut`; every other session is signed out. A wrong current
+password is `403 WRONG_PASSWORD` (not `401`, so the client keeps the session).
+
+### `POST /auth/logout-all`
+
+Ends every session, including the caller's. `204`.
+
+### `DELETE /auth/me`
+
+```json
+{ "password": "secret123" }
+```
+
+Deletes the account, its projects, areas, analyses and result images. `204`.
+`409 ANALYSIS_RUNNING` while one of its analyses is being processed;
+`403 WRONG_PASSWORD` for a wrong password.
+
+The shared demo account gets `403 DEMO_READ_ONLY` from all three routes above.
+
 ---
 
 ## Projects

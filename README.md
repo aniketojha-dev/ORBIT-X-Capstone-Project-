@@ -247,6 +247,9 @@ Base path: `/api/v1`
 | `POST` | `/auth/register` | Create an account, returns JWT |
 | `POST` | `/auth/login` | Authenticate, returns JWT (rate limited) |
 | `GET` | `/auth/me` | Current user (validates the token) |
+| `POST` | `/auth/change-password` | Change password; signs out other sessions, returns a new JWT |
+| `POST` | `/auth/logout-all` | Sign out on every device |
+| `DELETE` | `/auth/me` | Delete the account and all its data (password required) |
 | `GET` | `/projects` | List the user's projects |
 | `POST` | `/projects` | Create a project |
 | `GET` | `/projects/{id}/areas` | List AOIs in a project |
@@ -278,7 +281,16 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-GitHub Actions runs the tests and the frontend build on every push and pull request.
+Frontend tests (Vitest + Testing Library): the API client, page-load retries, the
+account security screen and routing.
+
+```bash
+cd frontend
+npm test
+```
+
+GitHub Actions runs both test suites, the frontend build and a Docker check on every
+push and pull request.
 
 An end-to-end smoke test against the **live** Planetary Computer archive exercises the golden
 path — register → project → AOI → satellite search → queued analysis → poll to completion →

@@ -25,9 +25,10 @@ export default function Button({
 }) {
   return (
     <button
+      {...props}
       className={`btn ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={loading || props.disabled}
-      {...props}
+      aria-busy={loading || undefined}
     >
       {loading && <Icon name="refresh" size={16} className="animate-spin" />}
       {!loading && icon && <Icon name={icon} size={16} />}

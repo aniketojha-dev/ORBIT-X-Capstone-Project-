@@ -93,6 +93,11 @@ export default function RegisterPage() {
               Sign in
             </Link>
           </p>
+          <p className="text-xs text-muted mt-3 text-center">
+            <Link to="/privacy" className="hover:text-ink">
+              Privacy and data
+            </Link>
+          </p>
         </div>
       </div>
     </div>

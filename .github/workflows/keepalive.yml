@@ -1,28 +1,46 @@
 name: Keep demo awake
 
-# Supabase pauses free projects after ~7 days without database activity. The
-# API's health check queries the database, so pinging it every 12 hours keeps
-# the project active (and wakes the Render service, which sleeps after 15 min
-# idle; it does not try to keep Render awake around the clock).
-# Setup: repository variable API_URL, e.g. https://orbitx-api-abcd.onrender.com (copy yours from Render)
-# Note: GitHub pauses scheduled workflows after 60 days without repo activity.
+# Render's free plan puts the API to sleep after 15 minutes without visits, and
+# the next visitor waits about a minute while it wakes. Each wake-up also starts
+# with an empty database (no Supabase configured), so sleeping wipes visitor
+# accounts too. Pinging every 10 minutes during the day keeps it awake.
+#
+# Budget: Render gives 750 free instance hours a month per workspace. Awake
+# 19 hours a day (00:00-18:59 UTC = 05:30-00:29 in India) uses about 590 hours,
+# leaving room for other free services in the same workspace.
+#
+# Monitoring: if the API does not answer after several tries, this run fails
+# and GitHub emails the repository owner about the failed scheduled workflow.
+#
+# API_URL: optional repository variable; defaults to the live service below.
+# Note: GitHub pauses scheduled workflows after 60 days without repo activity,
+# and may start scheduled runs a few minutes late.
 
 on:
   schedule:
-    - cron: "17 */12 * * *"
+    - cron: "*/10 0-18 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     env:
-      API_URL: ${{ vars.API_URL }}
+      API_URL: ${{ vars.API_URL || 'https://orbitx-api-mui8.onrender.com' }}
     steps:
       - name: Ping health endpoint
         run: |
-          if [ -z "$API_URL" ]; then echo "API_URL variable not set; nothing to ping."; exit 0; fi
           for i in 1 2 3 4 5 6; do
-            if curl -fsS --max-time 60 "$API_URL/api/v1/health"; then echo; exit 0; fi
-            echo "not awake yet (attempt $i), retrying in 30 s"; sleep 30
+            body=$(curl -fsS --max-time 60 "$API_URL/api/v1/health") && {
+              echo "$body"
+              echo "$body" | grep -q '"status":"ok"' && exit 0
+              echo "API answered but is not healthy"
+            }
+            echo "not ready (attempt $i), retrying in 30 s"; sleep 30
           done
-          echo "API did not respond"; exit 1
+          echo "::error::ORBIT-X API at $API_URL did not respond healthy after 6 tries"
+          exit 1

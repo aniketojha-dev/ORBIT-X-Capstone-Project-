@@ -1,9 +1,10 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
 import Icon from '../components/ui/Icon'
 import { REPO_URL } from '../lib/links'
+import SecurityCard from '../components/account/SecurityCard'
 
 
 function Row({ label, children }) {
@@ -57,6 +58,8 @@ export default function AccountPage() {
         )}
       </Card>
 
+      {!user?.is_demo && <SecurityCard />}
+
       <Card title="About ORBIT-X">
         <div className="divide-y divide-border">
           <Row label="Imagery">Sentinel-2 L2A and Landsat C2 L2</Row>
@@ -64,9 +67,12 @@ export default function AccountPage() {
           <Row label="Largest area per analysis">100 km²</Row>
         </div>
         <p className="mt-3 text-xs text-muted">
-          The demo runs on free hosting. After about 15 minutes without visitors the server sleeps, and the
-          next request takes around a minute while it wakes up.
+          The demo runs on free hosting. Outside daytime hours (India time) the server can sleep, and the
+          next request then takes around a minute while it wakes up.
         </p>
+        <Link to="/privacy" className="mt-3 block text-sm font-semibold text-secondary hover:text-secondary-hover">
+          Privacy and data
+        </Link>
         <a
           href={REPO_URL}
           target="_blank"

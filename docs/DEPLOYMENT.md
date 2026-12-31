@@ -110,13 +110,18 @@ asks for them and a Blueprint sync never touches them.
 From now on, every push to `main` that passes CI redeploys the API automatically
 (`autoDeployTrigger: checksPass` in `render.yaml`).
 
-## 3. GitHub: keep-alive
+## 3. GitHub: keep-alive and uptime alerts
 
-In the GitHub repository go to **Settings → Secrets and variables → Actions →
-Variables** and add `API_URL` = your Render address, e.g.
-`https://orbitx-api-abcd.onrender.com`. The **Keep demo awake** workflow pings it
-every 12 hours so Supabase never sees a week without activity. Run it once by
-hand under **Actions → Keep demo awake → Run workflow** to check it.
+The **Keep demo awake** workflow pings the API's health check every 10 minutes
+from 00:00 to 18:59 UTC (05:30 to 00:29 in India). That keeps the free Render
+instance from sleeping during the day, so visitors don't wait for it to wake and
+data isn't reset by sleep. Awake 19 hours a day uses about 590 of Render's 750
+free monthly hours. If the API doesn't answer healthy after several tries, the run
+fails and GitHub emails you, which works as a free uptime alert.
+
+It pings the live address by default. If your Render address differs, add a
+repository variable `API_URL` under **Settings → Secrets and variables → Actions →
+Variables**. Run it once by hand under **Actions → Keep demo awake → Run workflow**.
 
 ## 4. Vercel: the frontend
 
@@ -149,7 +154,7 @@ Open your Vercel URL:
 | Render's free service sleeps after 15 min with no requests | The first visit after that takes about a minute | The sign-in page shows a "waking up the server" notice and retries |
 | Free instance has a small CPU share | An analysis takes a few minutes instead of seconds | Progress is shown live; the job keeps running while the page polls |
 | 750 free instance hours per month per Render workspace | Enough for one service running all month | Keep only one free service in the workspace |
-| Supabase pauses free projects after ~7 days of inactivity | The API's database calls fail until you restore the project in the dashboard | The **Keep demo awake** workflow calls `/health` every 12 h, which queries the database |
+| Supabase pauses free projects after ~7 days of inactivity | The API's database calls fail until you restore the project in the dashboard | The **Keep demo awake** workflow calls `/health` every 10 minutes during the day, which queries the database |
 | GitHub pauses scheduled workflows after 60 days without repo activity | Keep-alive stops | Push any commit, or re-enable the workflow under **Actions** |
 | Container disk is wiped on every sleep, restart and deploy | Nothing is lost | Data lives in Supabase Postgres and images in Supabase Storage |
 | A restart, redeploy or sleep mid-analysis | The job is picked up again on the next start, without using up a retry | On shutdown the worker hands its running job back to the queue; a crash is caught by heartbeats and stuck-job recovery |

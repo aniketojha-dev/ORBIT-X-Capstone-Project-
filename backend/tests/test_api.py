@@ -9,6 +9,8 @@ def test_health(client):
     r = client.get(f"{API}/health")
     assert r.status_code == 200 and r.json()["database"] == "ok"
     assert "X-Request-ID" in r.headers
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert "default-src 'none'" in r.headers["Content-Security-Policy"]
 
 
 def test_register_login_me(client):
