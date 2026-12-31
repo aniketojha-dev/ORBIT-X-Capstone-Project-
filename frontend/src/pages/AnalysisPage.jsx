@@ -219,8 +219,6 @@ export default function AnalysisPage() {
     )
   }
 
-  const running = isRunning(result.status)
-
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-[fadeInUp_.25s_ease]">
       {/* Header */}

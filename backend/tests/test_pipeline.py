@@ -3,12 +3,12 @@ import numpy as np
 import pytest
 
 from app.core.database import SessionLocal
-from app.core.errors import InsufficientDataError
+from app.core.errors import AppError, InsufficientDataError
 from app.geospatial.raster import SceneData
 from app.models.Analysis import Analysis
 from app.repositories.analysis_repo import AnalysisRepository
-from app.services import analysis_service
 from app.schemas.satellite import SceneOut
+from app.services import analysis_service
 from tests.conftest import make_area, register
 from tests.synthetic import BARE_BUILT, paint, scene
 
@@ -125,7 +125,7 @@ def test_too_cloudy_fails_with_clear_error(client, setup):
 def test_no_scenes_fails_cleanly(client, setup):
     headers, make = setup
     provider, db, a, uid = make([])
-    with pytest.raises(Exception):
+    with pytest.raises(AppError):
         analysis_service.run_analysis(db, a)
     db.close()
     res = client.get(f"{API}/analyses/{uid}/status", headers=headers).json()
@@ -136,7 +136,7 @@ def test_timeout_is_enforced(client, setup, monkeypatch):
     headers, make = setup
     provider, db, a, uid = make(SCENES)
     monkeypatch.setattr(analysis_service.settings, "max_analysis_time_seconds", -1)
-    with pytest.raises(Exception):
+    with pytest.raises(AppError):
         analysis_service.run_analysis(db, a)
     db.close()
     assert client.get(f"{API}/analyses/{uid}/status", headers=headers).json()["error_code"] == "ANALYSIS_TIMEOUT"
@@ -181,8 +181,8 @@ def test_stale_worker_cannot_overwrite_new_owner(client, setup):
 # ---- delete ---------------------------------------------------------------------------
 def test_delete_removes_analysis_and_images(client, setup):
     from app.core.storage import get_storage
-    from app.models.AreaOfInterest import AreaOfInterest
     from app.models.Analysis import ChangeRegion
+    from app.models.AreaOfInterest import AreaOfInterest
 
     headers, make = setup
     _, db, a, uid = make(SCENES)
@@ -218,7 +218,7 @@ def test_delete_refuses_running_analysis(client, setup):
 def test_delete_failed_analysis_keeps_area_used_by_retry(client, setup):
     headers, make = setup
     _, db, a, uid = make([])  # no scenes: fails
-    with pytest.raises(Exception):
+    with pytest.raises(AppError):
         analysis_service.run_analysis(db, a)
     area_id = a.area_id
     db.close()

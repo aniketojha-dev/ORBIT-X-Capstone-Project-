@@ -148,6 +148,7 @@ def test_supabase_delete_removes_objects_in_one_call():
 
 def test_production_refuses_a_weak_or_default_secret():
     import pytest
+
     from app.core.config import Settings
 
     for weak in ("change-me-in-production", "short-secret"):

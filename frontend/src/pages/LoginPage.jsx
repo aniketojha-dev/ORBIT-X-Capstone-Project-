@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { safeRedirectPath } from '../lib/redirect'
 import Button from '../components/ui/Button'
 import { Field, TextInput } from '../components/ui/Field'
 import Alert from '../components/ui/Alert'
@@ -13,8 +14,7 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   // Where the visitor was heading before being asked to sign in (a shared link).
-  const target = location.state?.from
-  const from = target?.pathname ? `${target.pathname}${target.search || ''}` : '/'
+  const from = safeRedirectPath(location.state?.from)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')

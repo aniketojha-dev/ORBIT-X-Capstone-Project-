@@ -6,13 +6,13 @@ import httpx
 import pytest
 
 from app.core import database
+from app.core.database import SessionLocal
 from app.core.errors import SatelliteSourceError
 from app.core.storage import StorageError, SupabaseStorage
 from app.repositories.analysis_repo import AnalysisRepository
 from app.satellite import planetary_computer
 from app.satellite.planetary_computer import PlanetaryComputerProvider
 from app.workers import JobRunner
-from app.core.database import SessionLocal
 from tests.test_worker import _clear_queue, _get, _queue
 
 

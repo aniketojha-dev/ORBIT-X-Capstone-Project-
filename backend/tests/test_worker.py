@@ -3,8 +3,8 @@ from datetime import timedelta
 
 from app.core.database import SessionLocal
 from app.models.Analysis import Analysis
-from app.repositories.analysis_repo import AnalysisRepository, utcnow
 from app.models.Project import Project
+from app.repositories.analysis_repo import AnalysisRepository, utcnow
 from app.workers import JobRunner
 from tests.conftest import make_area, register
 

@@ -8,19 +8,19 @@ hanging forever.
 import datetime as dt
 import logging
 import time
+from collections.abc import Callable
 from datetime import date
-from typing import Callable
 
 import numpy as np
 
 from app.core.config import settings
-from app.core.storage import get_storage
 from app.core.errors import (
     AnalysisTimeoutError,
     AppError,
     InsufficientDataError,
     NoSatelliteSceneError,
 )
+from app.core.storage import get_storage
 from app.geospatial import bbox_from_geojson, detect_change, extract_regions, summarize
 from app.geospatial.change_detection import count_regions
 from app.geospatial.raster import Grid, SceneData, make_grid, read_scene

@@ -4,8 +4,8 @@ Analyses are addressable directly by their uid (``/analyses/{uid}``); the
 older project-scoped paths are kept for compatibility.
 """
 import json
-from datetime import timezone
 import logging
+from datetime import UTC
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
@@ -53,8 +53,8 @@ def _utc_iso(value) -> str | None:
     if value is None:
         return None
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).isoformat()
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
 
 def _loads(value):
     return json.loads(value) if value else None

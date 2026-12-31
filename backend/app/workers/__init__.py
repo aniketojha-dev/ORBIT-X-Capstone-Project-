@@ -13,7 +13,7 @@ import socket
 import threading
 import time
 import uuid
-from typing import Callable
+from collections.abc import Callable
 
 from app.core.config import settings
 from app.core.database import SessionLocal
