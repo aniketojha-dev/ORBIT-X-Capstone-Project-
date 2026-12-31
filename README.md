@@ -5,7 +5,7 @@
 **Satellite-powered change detection & Earth-observation intelligence platform.**
 
 Analyse real Sentinel-2 / Landsat imagery over any area of interest, detect surface
-change, and get rendered change maps, spectral summaries, and an AI-generated report —
+change, and get rendered change maps, spectral summaries, and a plain-language report —
 through a clean web workspace.
 
 **Live demo:** https://orbitx-kappa.vercel.app (click **Try the live demo**; the free server
@@ -64,7 +64,7 @@ the platform:
   mask, and a translucent change overlay.
 - 📊 **Analytics** — change score, changed-area percentage, vegetation / built-up / water
   proxies, per-region table, spectral indices.
-- 📝 **AI-style intelligence report** — structured observations, detections, inferences,
+- 📝 **Plain-language report** — written from rules, not a language model: structured observations, detections, inferences,
   uncertainty notes, and an exportable Markdown report.
 - 🧱 **Resilient UI** — route-level error boundaries, guarded polling, graceful recovery
   states, and auto-refreshing history.
@@ -246,6 +246,7 @@ Base path: `/api/v1`
 | `GET` | `/health/live` | Liveness for the host's health check (no database) |
 | `POST` | `/auth/register` | Create an account, returns JWT |
 | `POST` | `/auth/login` | Authenticate, returns JWT (rate limited) |
+| `POST` | `/auth/demo` | Sign in to the shared demo workspace (when enabled; rate limited) |
 | `GET` | `/auth/me` | Current user (validates the token) |
 | `POST` | `/auth/change-password` | Change password; signs out other sessions, returns a new JWT |
 | `POST` | `/auth/logout-all` | Sign out on every device |

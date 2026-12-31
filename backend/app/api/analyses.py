@@ -121,9 +121,9 @@ def _result_out(a: Analysis) -> AnalysisResultOut:
     )
 
 
-def _get_owned(db, user: User, analysis_uid: str, *, with_regions=False, project_id=None) -> Analysis:
+def _get_owned(db, user: User, analysis_uid: str, *, with_regions=False) -> Analysis:
     a = AnalysisRepository.get_by_uid(db, user.id, analysis_uid, with_regions=with_regions)
-    if a is None or (project_id is not None and a.project_id != project_id):
+    if a is None:
         raise NotFoundError("Analysis not found", "ANALYSIS_NOT_FOUND")
     return a
 
@@ -175,7 +175,6 @@ def create_analysis(
     return _status_out(analysis)
 
 
-# ---- uid-addressed (preferred) ------------------------------------------------------
 @router.get("/analyses", response_model=list[AnalysisSummaryOut])
 def list_analyses(
     limit: int = Query(50, ge=1, le=200),
@@ -223,22 +222,3 @@ def delete_analysis(analysis_uid: str, user: User = Depends(get_current_user), d
 def get_image(analysis_uid: str, image_name: str, user: User = Depends(get_current_user),
               db: Session = Depends(get_db)):
     return _image_response(_get_owned(db, user, analysis_uid), image_name)
-
-
-# ---- project-scoped (compatibility) ---------------------------------------------------
-@router.get("/projects/{project_id}/analyses/{analysis_uid}/status", response_model=AnalysisStatusOut)
-def get_status(project_id: int, analysis_uid: str, user: User = Depends(get_current_user),
-               db: Session = Depends(get_db)):
-    return _status_out(_get_owned(db, user, analysis_uid, project_id=project_id))
-
-
-@router.get("/projects/{project_id}/analyses/{analysis_uid}", response_model=AnalysisResultOut)
-def get_result(project_id: int, analysis_uid: str, user: User = Depends(get_current_user),
-               db: Session = Depends(get_db)):
-    return _result_out(_get_owned(db, user, analysis_uid, with_regions=True, project_id=project_id))
-
-
-@router.get("/projects/{project_id}/analyses/{analysis_uid}/images/{image_name}")
-def get_analysis_image(project_id: int, analysis_uid: str, image_name: str,
-                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _image_response(_get_owned(db, user, analysis_uid, project_id=project_id), image_name)

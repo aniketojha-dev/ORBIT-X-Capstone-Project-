@@ -2,7 +2,8 @@
 
 Base URL: `http://127.0.0.1:8000/api/v1`
 
-All endpoints (except `/health`, `/auth/*`, and `/satellite/*`) require a bearer token:
+Everything except `/health`, `/health/live`, `/auth/register`, `/auth/login`, `/auth/demo` and
+`/satellite/status` requires a bearer token:
 
 ```http
 Authorization: Bearer <access_token>
@@ -17,9 +18,25 @@ Interactive, always-up-to-date documentation is available at `/docs` (Swagger UI
 
 ### `GET /health`
 
+Readiness check: database, worker, storage and demo. Returns `503` with
+`"status": "degraded"` when the database is unreachable.
+
 ```json
-{ "status": "ok", "env": "development", "service": "orbitx-api" }
+{
+  "status": "ok",
+  "service": "orbitx-api",
+  "env": "production",
+  "database": "ok",
+  "worker": "running",
+  "storage": "local",
+  "demo": true
+}
 ```
+
+### `GET /health/live`
+
+Liveness check that never touches the database (used by Render's health check):
+`{ "status": "ok", "service": "orbitx-api" }`.
 
 ---
 
@@ -48,6 +65,13 @@ Response `200`:
 ```
 
 Returns the same `TokenOut` shape.
+
+### `POST /auth/demo`
+
+Signs in to the shared demo workspace without a password (only when the server runs
+with `DEMO_ENABLED=true`). Rate-limited per IP. Returns the same body as `/auth/login`.
+The demo account can't change its password, sign out other devices, delete itself or
+delete analyses (`403 DEMO_READ_ONLY`).
 
 ### `GET /auth/me`
 
@@ -197,7 +221,7 @@ Response `202` (`AnalysisStatusOut`):
 { "analysis_id": "OX-2026-C9B07B", "status": "QUEUED", "progress": 0, "stage": null }
 ```
 
-### `GET /projects/{project_id}/analyses/{analysis_uid}/status`
+### `GET /analyses/{analysis_uid}/status`
 
 ```json
 {
@@ -210,7 +234,7 @@ Response `202` (`AnalysisStatusOut`):
 }
 ```
 
-### `GET /projects/{project_id}/analyses/{analysis_uid}`
+### `GET /analyses/{analysis_uid}`
 
 Returns the full `AnalysisResultOut`:
 
@@ -267,15 +291,16 @@ Returns the full `AnalysisResultOut`:
 }
 ```
 
-### `GET /projects/{project_id}/analyses/{analysis_uid}/images/{image_name}`
+### `GET /analyses/{analysis_uid}/images/{image_name}`
 
 Serves a rendered output image. `image_name` ∈ `before.png`, `after.png`, `mask.png`,
 `overlay.png`. Requires the same bearer token; returns `image/png`.
 
 ### `GET /analyses`
 
-Returns `AnalysisResultOut[]` for every analysis in the caller's workspace (newest
-first). Used by the dashboard, history, and analysis pages.
+Returns a lightweight `AnalysisSummaryOut[]` (no report or regions) for the caller's
+analyses, newest first. Query parameters: `limit` (1–200, default 50), `offset`, and
+`status` (`running`, `queued`, `completed`, `failed`). Used by the dashboard and history.
 
 ### `DELETE /analyses/{analysis_uid}`
 
