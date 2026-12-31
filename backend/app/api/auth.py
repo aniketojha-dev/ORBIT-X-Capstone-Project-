@@ -46,7 +46,7 @@ def _check_password(request: Request, user: User, password: str) -> None:
     limiter.hit(f"password:{user.id}", settings.rate_limit_login)
     limiter.hit(f"password-ip:{client_ip(request)}", settings.rate_limit_login)
     if not verify_password(password, user.password_hash):
-        raise ForbiddenError("Your password is not correct.", "WRONG_PASSWORD")
+        raise ForbiddenError("Your current password is not correct.", "WRONG_PASSWORD")
 
 
 def _token_out(user: User) -> TokenOut:

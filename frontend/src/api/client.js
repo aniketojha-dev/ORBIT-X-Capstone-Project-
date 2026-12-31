@@ -8,6 +8,11 @@ const API_PREFIX = '/api/v1'
 const REQUEST_TIMEOUT_MS = 30000
 
 export const UNAUTHORIZED_EVENT = 'orbitx:unauthorized'
+// Fired after every request, so the server status badge reflects what real
+// calls see: "ok" when the API answered, "down" when it couldn't be reached.
+export const API_OK_EVENT = 'orbitx:api-ok'
+export const API_DOWN_EVENT = 'orbitx:api-down'
+const emit = (name) => window.dispatchEvent(new CustomEvent(name))
 
 // A 401 from these means "wrong email or password", not "session ended".
 const SIGN_IN_PATHS = ['/auth/login', '/auth/register', '/auth/demo']
@@ -50,6 +55,7 @@ async function rawFetch(path, options = {}) {
   try {
     resp = await fetch(apiUrl(path), { ...options, headers, signal: controller.signal })
   } catch (err) {
+    emit(API_DOWN_EVENT)
     if (err?.name === 'AbortError') {
       throw new ApiError(0, 'TIMEOUT', 'The server took too long to respond. Please try again.')
     }
@@ -57,6 +63,9 @@ async function rawFetch(path, options = {}) {
   } finally {
     clearTimeout(timer)
   }
+
+  // A sleeping or restarting free server answers 502-504 from its proxy.
+  emit(resp.status >= 502 && resp.status <= 504 ? API_DOWN_EVENT : API_OK_EVENT)
 
   if (resp.status === 401 && token && !SIGN_IN_PATHS.includes(path)) {
     // Session expired or revoked: sign out everywhere in the app.
@@ -80,7 +89,11 @@ async function request(path, options = {}) {
   if (!resp.ok) {
     const err = body?.error || {}
     const fallback =
-      resp.status >= 500 ? 'The server had a problem. Please try again shortly.' : resp.statusText || 'Request failed'
+      resp.status >= 502 && resp.status <= 504
+        ? 'The server is starting up. This usually takes under a minute.'
+        : resp.status >= 500
+          ? 'The server had a problem. Please try again shortly.'
+          : resp.statusText || 'Request failed'
     throw new ApiError(resp.status, err.code || 'ERROR', err.message || fallback, err.fields)
   }
   return body
@@ -95,7 +108,7 @@ async function imageUrl(apiPath) {
 }
 
 export const api = {
-  get: (path) => request(path),
+  get: (path, opts) => request(path, opts),
   post: (path, data) => request(path, { method: 'POST', body: JSON.stringify(data) }),
   put: (path, data) => request(path, { method: 'PUT', body: JSON.stringify(data) }),
   del: (path, data) =>

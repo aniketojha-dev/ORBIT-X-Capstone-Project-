@@ -13,6 +13,7 @@ const AnalysisPage = lazyWithRetry(() => import('./pages/AnalysisPage'))
 const HistoryPage = lazyWithRetry(() => import('./pages/HistoryPage'))
 const AccountPage = lazyWithRetry(() => import('./pages/AccountPage'))
 const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'))
+const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage'))
 
 function RequireAuth({ children }) {
   const { user } = useAuth()
@@ -38,6 +39,22 @@ function Shelled({ children }) {
         </Suspense>
       </ErrorBoundary>
     </AppShell>
+  )
+}
+
+function NotFound() {
+  const { user } = useAuth()
+  if (!user) {
+    return (
+      <Suspense fallback={null}>
+        <NotFoundPage />
+      </Suspense>
+    )
+  }
+  return (
+    <Shelled>
+      <NotFoundPage signedIn />
+    </Shelled>
   )
 }
 
@@ -108,7 +125,7 @@ export default function App() {
       {/* Old links to removed placeholder pages land on the closest real page. */}
       <Route path="/settings" element={<Navigate to="/account" replace />} />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   )
 }

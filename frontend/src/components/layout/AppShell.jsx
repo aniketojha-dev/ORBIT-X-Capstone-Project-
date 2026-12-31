@@ -1,8 +1,9 @@
-import { useEffect, useState, useCallback } from 'react'
-import { NavLink, Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { api } from '../../api/client'
+import { SatelliteStatusProvider, useSatelliteStatus } from '../../context/SatelliteStatusContext'
 import { NAV_SECTIONS } from '../../lib/navigation'
+import ServerStatusBadge from '../ServerStatusBadge'
 import Icon from '../ui/Icon'
 import Tooltip from '../ui/Tooltip'
 import Dropdown, { DropdownItem, DropdownDivider } from '../ui/Dropdown'
@@ -17,9 +18,7 @@ function BrandMark() {
       </div>
       <div className="leading-tight">
         <div className="text-[15px] font-bold tracking-tight text-gradient">ORBIT-X</div>
-        <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted">
-          AI Satellite Intelligence
-        </div>
+        <div className="text-[11px] font-medium text-muted whitespace-nowrap">Satellite change detection</div>
       </div>
     </div>
   )
@@ -31,7 +30,7 @@ function Sidebar({ collapsed, onNavigate }) {
       {NAV_SECTIONS.map((section) => (
         <div key={section.label}>
           {!collapsed && (
-            <div className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
+            <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
               {section.label}
             </div>
           )}
@@ -68,56 +67,49 @@ function Sidebar({ collapsed, onNavigate }) {
   )
 }
 
-function ProviderPill({ providerStatus, onCheck }) {
-  const ready = providerStatus?.ready
+// Sidebar footer: the single place that shows whether satellite data can be
+// searched. Pages that need it read the same shared check.
+function SatellitePill({ collapsed }) {
+  const { ready, checking, recheck } = useSatelliteStatus()
+  const tone = ready == null || checking ? 'bg-white/40 animate-pulse' : ready ? 'bg-success' : 'bg-warning'
+  const title = ready == null ? 'Checking satellite data' : ready ? 'Satellite data online' : 'Satellite data unavailable'
+  const detail = ready == null ? 'One moment…' : ready ? 'Sentinel-2 and Landsat' : 'Analyses can’t run right now'
+  if (collapsed) {
+    return (
+      <Tooltip label={title} side="right">
+        <button onClick={recheck} className="icon-btn mx-auto" aria-label={`${title}. Check again`}>
+          <span className={`w-2.5 h-2.5 rounded-full ${tone}`} />
+        </button>
+      </Tooltip>
+    )
+  }
   return (
-    <div
-      className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 neu-inset-sm`}
-    >
-      <span
-        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-          ready ? 'bg-success shadow-[0_0_10px_rgb(52_211_153_/_0.9)]' : 'bg-warning shadow-[0_0_10px_rgb(251_191_36_/_0.8)] animate-pulse'
-        }`}
-      />
+    <div className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 neu-inset-sm" role="status">
+      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${tone}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <div className="text-xs font-medium text-ink truncate">
-          {ready ? 'Satellite online' : 'Satellite unavailable'}
-        </div>
-        <div className="text-[10px] text-muted truncate">
-          {ready ? 'Provider connected' : 'Tap to re-check'}
-        </div>
+        <div className="text-xs font-medium text-ink truncate">{title}</div>
+        <div className="text-[11px] text-muted truncate">{detail}</div>
       </div>
-      <button
-        onClick={onCheck}
-        className="icon-btn p-1.5"
-        aria-label="Re-check satellite status"
-        title="Re-check"
-      >
-        <Icon name="refresh" size={14} />
+      <button onClick={recheck} className="icon-btn p-1.5" aria-label="Check satellite data again" title="Check again">
+        <Icon name="refresh" size={14} className={checking ? 'animate-spin' : ''} />
       </button>
     </div>
   )
 }
 
 export default function AppShell({ children }) {
+  return (
+    <SatelliteStatusProvider>
+      <Shell>{children}</Shell>
+    </SatelliteStatusProvider>
+  )
+}
+
+function Shell({ children }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [providerStatus, setProviderStatus] = useState(null)
-  const [searchQ, setSearchQ] = useState('')
-
-  const checkProvider = useCallback(async () => {
-    try {
-      setProviderStatus(await api.get('/satellite/status'))
-    } catch {
-      setProviderStatus({ ready: false })
-    }
-  }, [])
-
-  useEffect(() => {
-    checkProvider()
-  }, [checkProvider])
 
   // The map library is the biggest download in the app. Fetch it in the
   // background once the current page is idle, so New Analysis and the results
@@ -146,7 +138,7 @@ export default function AppShell({ children }) {
         <Sidebar collapsed={collapsed} onNavigate={() => setMobileOpen(false)} />
       </div>
       <div className="px-3 pb-4 pt-4 space-y-3">
-        <ProviderPill providerStatus={providerStatus} onCheck={checkProvider} />
+        <SatellitePill collapsed={collapsed} />
       </div>
     </div>
   )
@@ -194,29 +186,10 @@ export default function AppShell({ children }) {
             <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={20} />
           </button>
 
-          {/* Search */}
-          <div className="hidden md:flex flex-1 max-w-md mx-auto">
-            <div className="relative w-full">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-                <Icon name="search" size={16} />
-              </span>
-              <input
-                className="input pl-9 py-2"
-                placeholder="Search analyses…"
-                aria-label="Search"
-                value={searchQ}
-                onChange={(e) => setSearchQ(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && searchQ.trim()) {
-                    navigate(`/history?q=${encodeURIComponent(searchQ.trim())}`)
-                  }
-                }}
-              />
-            </div>
-          </div>
-          <div className="flex-1 md:hidden" />
+          <div className="flex-1" />
 
           <div className="flex items-center gap-1">
+            <ServerStatusBadge compact className="mr-1" />
             <a
               href={`${REPO_URL}#readme`}
               target="_blank"

@@ -56,7 +56,7 @@ the platform:
 - ⚙️ **Durable analysis queue** — jobs live in the database, survive restarts (heartbeats + automatic re-queue), with staged progress
   (`QUEUED → DOWNLOADING → PREPROCESSING → CHANGE_DETECTION → SPECTRAL_ANALYSIS → RENDERING → REPORT_GENERATION → COMPLETED`).
 - 🧮 **Change detection** — change-vector analysis on cloud-masked surface reflectance
-  (blue, green, red, NIR, SWIR-1) with an absolute + Otsu threshold, real region outlines and
+  (blue, green, red, NIR, SWIR-1) with an absolute + outlier-resistant Otsu threshold, real region outlines and
   **physically meaningful areas (m² / km²)**.
 - 🌿 **Real spectral indices** — NDVI, NDWI and NDBI deltas; each region is labelled as
   vegetation loss/gain, water gain/loss or built-up change.
@@ -282,7 +282,10 @@ python -m pytest -q
 ```
 
 Frontend tests (Vitest + Testing Library): the API client, page-load retries, the
-account security screen and routing.
+account security screen, the server status badge, date formatting and routing.
+
+Database migrations are tested in both directions: every migration is applied, rolled
+back to an empty database and re-applied, and the schema must come back identical.
 
 ```bash
 cd frontend
@@ -315,7 +318,8 @@ A successful run prints `SMOKE TEST PASSED` and verifies all four output images 
 3. **Preprocess** — blue, green, red, NIR, SWIR-1 and the quality band are warped onto one
    EPSG:4326 grid near native resolution, converted to surface reflectance (including the
    Sentinel-2 baseline 04.00 offset), and clouds, shadows, snow and no-data are masked.
-4. **Detect** — change-vector magnitude → threshold = max(0.08, Otsu) → speckle removal and a
+4. **Detect** — change-vector magnitude → threshold = max(0.08, Otsu on the values below the
+   99th percentile) → speckle removal and a
    2,000 m² minimum mapping unit → region outlines.
 5. **Analyse** — NDVI / NDWI / NDBI deltas label each region; confidence reflects data quality
    (clear coverage, cloud, season match).

@@ -67,8 +67,8 @@ export default function AccountPage() {
           <Row label="Largest area per analysis">100 km²</Row>
         </div>
         <p className="mt-3 text-xs text-muted">
-          The demo runs on free hosting. Outside daytime hours (India time) the server can sleep, and the
-          next request then takes around a minute while it wakes up.
+          The demo runs on free hosting. After about 15 minutes without visitors the server sleeps, and the
+          next request takes around a minute while it wakes up.
         </p>
         <Link to="/privacy" className="mt-3 block text-sm font-semibold text-secondary hover:text-secondary-hover">
           Privacy and data

@@ -31,9 +31,15 @@ describe('api client', () => {
   })
 
   it('uses a friendly message for server errors without a body', async () => {
-    mockFetch(new Response('Bad gateway', { status: 502 }))
+    mockFetch(new Response('Internal error', { status: 500 }))
     const err = await api.get('/projects').catch((e) => e)
     expect(err.message).toMatch(/server had a problem/i)
+  })
+
+  it('says the server is starting when its proxy answers 502-504', async () => {
+    mockFetch(new Response('Bad gateway', { status: 502 }))
+    const err = await api.get('/projects').catch((e) => e)
+    expect(err.message).toMatch(/starting up/i)
   })
 
   it('reports network failures clearly', async () => {

@@ -96,8 +96,10 @@ Each stage updates `status` and `progress`, which the UI polls every few seconds
    (dilated by one pixel). The analysis fails with `INSUFFICIENT_CLEAR_PIXELS` if under 25 % of
    the AOI is clear in both scenes.
 3. **Change detection** (`app/geospatial/change_detection.py`) — change-vector magnitude over
-   the five bands; threshold = max(`CHANGE_MIN_MAGNITUDE`, Otsu); 3×3 opening and a minimum
-   mapping unit (`MIN_REGION_AREA_M2`).
+   the five bands; threshold = max(`CHANGE_MIN_MAGNITUDE`, Otsu), with Otsu computed after
+   capping the top 1% of magnitudes so a few glare or edge pixels cannot push the threshold
+   above real change; 3×3 opening and a minimum mapping unit (`MIN_REGION_AREA_M2`). Every
+   separate patch is counted; the largest `MAX_REGIONS` (200) get outlines.
 4. **Classification** — NDVI / NDWI / NDBI deltas label pixels and regions (vegetation
    loss/gain, water gain/loss, built-up change, unclassified).
 5. **Regions** — connected components are vectorised to real outlines (`rasterio.features`),
@@ -130,6 +132,13 @@ Rendering failures are logged but do not fail the analysis.
   rendered result because of a transient poll failure.
 - Data from the API is normalised before rendering so partial payloads cannot crash a
   view.
+- A shared **server status** (Online / Waking up / Sleeping / Offline) follows every API
+  call. Pages that fail to load show the reason with **Try again**, never a misleading
+  empty state, and reload by themselves when the server answers again. The satellite
+  status is treated as unknown, not "down", while our own server is unreachable.
+- Signing in from a shared link (password or demo) returns to that page.
+- Times from the API always carry a UTC offset; the client also reads zone-less times as
+  UTC.
 
 ## Configuration & Deployment Notes
 
@@ -145,7 +154,8 @@ Rendering failures are logged but do not fail the analysis.
   that was paused past the stale timeout (free hosts freeze idle containers) and whose job
   was re-queued and claimed elsewhere stops without overwriting the new owner's results.
 - The public demo (`DEMO_ENABLED`) signs visitors into one shared, password-less account
-  through `POST /auth/demo`, which is rate-limited per IP. On startup it seeds an example analysis.
+  through `POST /auth/demo`, which is rate-limited per IP. On startup it seeds an example analysis
+  (the Navi Mumbai airport site, 2017 → 2024, about 21% changed).
 - Hosting resilience: Render's health check hits `/health/live` (no database), while
   `/health` also checks the database for monitoring and keep-alive. Startup retries the first
   database connection with backoff. The Postgres pool is small (5 + 3) with connect timeouts,

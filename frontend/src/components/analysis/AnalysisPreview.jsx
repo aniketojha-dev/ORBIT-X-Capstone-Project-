@@ -1,5 +1,6 @@
 import Icon from '../ui/Icon'
-import { polygonAreaKm2, formatArea, polygonVertexCount } from '../../lib/geo'
+import { polygonAreaKm2, formatArea } from '../../lib/geo'
+import { formatDate, formatRange } from '../../lib/format'
 
 function Row({ icon, label, value }) {
   return (
@@ -12,29 +13,27 @@ function Row({ icon, label, value }) {
   )
 }
 
+function sceneText(scene) {
+  if (!scene) return 'Clearest match'
+  return `${formatDate(scene.datetime)}${scene.cloud_cover != null ? ` \u00b7 ${Math.round(scene.cloud_cover)}% cloud` : ''}`
+}
+
 export default function AnalysisPreview({ aoi, aoiName, beforeDate, afterDate, cloud, source, beforeScene, afterScene }) {
   const area = aoi ? polygonAreaKm2(aoi) : null
   return (
     <div className="card overflow-hidden">
-      <div className="px-5 py-4 border-b border-border flex items-center gap-2">
-        <span className="w-8 h-8 rounded-lg bg-secondary-soft flex items-center justify-center">
-          <Icon name="eye" size={16} className="text-secondary" />
-        </span>
-        <div>
-          <h3 className="text-sm font-semibold text-ink">Analysis Preview</h3>
-          <p className="text-xs text-muted">Summary before you run</p>
-        </div>
+      <div className="px-5 py-4 border-b border-border">
+        <h3 className="text-sm font-semibold text-ink">Your analysis</h3>
+        <p className="text-xs text-muted mt-0.5">Check these settings before you run.</p>
       </div>
       <div className="px-5 py-2 divide-y divide-border">
-        <Row icon="target" label="Area of interest" value={aoi ? (aoiName || 'AOI') : 'Not set'} />
-        <Row icon="map" label="Verified area" value={area ? formatArea(area) : '—'} />
-        <Row icon="target" label="Geometry" value={aoi ? `${polygonVertexCount(aoi)} vertices` : '—'} />
-        <Row icon="calendar" label="Before" value={beforeDate || '—'} />
-        <Row icon="calendar" label="After" value={afterDate || '—'} />
-        <Row icon="cloud" label="Cloud limit" value={cloud != null ? `${cloud}%` : '—'} />
-        <Row icon="satellite" label="Source" value={source || '—'} />
-        <Row icon="layers" label="Before scene" value={beforeScene ? beforeScene.scene_id.slice(0, 24) : 'Auto (best match)'} />
-        <Row icon="layers" label="After scene" value={afterScene ? afterScene.scene_id.slice(0, 24) : 'Auto (best match)'} />
+        <Row icon="target" label="Area" value={aoi ? aoiName?.trim() || 'Untitled area' : 'Not drawn yet'} />
+        <Row icon="map" label="Size" value={area ? formatArea(area) : '\u2014'} />
+        <Row icon="calendar" label="Dates" value={formatRange(beforeDate, afterDate)} />
+        <Row icon="satellite" label="Satellite" value={source} />
+        <Row icon="cloud" label="Max cloud cover" value={cloud != null ? `${cloud}%` : '\u2014'} />
+        <Row icon="layers" label="Before image" value={sceneText(beforeScene)} />
+        <Row icon="layers" label="After image" value={sceneText(afterScene)} />
       </div>
     </div>
   )

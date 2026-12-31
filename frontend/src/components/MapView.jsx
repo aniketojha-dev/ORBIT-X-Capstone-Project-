@@ -338,7 +338,7 @@ export default function MapView({
       {aoi && drawEnabled && <AoiHud aoi={aoi} onFit={fitAoi} onClear={clearAoi} compact={!!regions?.length} />}
 
       {base === 'imagery' && (
-        <div className="absolute bottom-2 left-2 z-10 text-[10px] px-1.5 py-0.5 rounded glass-subtle text-white/80">
+        <div className="absolute bottom-2 left-2 z-10 text-[11px] px-1.5 py-0.5 rounded glass-subtle text-white/80">
           Imagery © Esri
         </div>
       )}
@@ -349,8 +349,8 @@ export default function MapView({
 function Toolbar({ tool, setTool, base, switchBase, hasAoi, onClear, onFit }) {
   const tools = [
     { id: 'none', icon: 'locate', label: 'Pan / navigate' },
-    { id: 'rectangle', icon: 'rectangle', label: 'Draw rectangle AOI' },
-    { id: 'polygon', icon: 'polygon', label: 'Draw polygon AOI (double-click to finish)' },
+    { id: 'rectangle', icon: 'rectangle', label: 'Draw a rectangle' },
+    { id: 'polygon', icon: 'polygon', label: 'Draw a polygon (double-click to finish)' },
   ]
   return (
     <div className="absolute top-3 left-3 z-10 flex flex-col gap-2">
@@ -369,22 +369,22 @@ function Toolbar({ tool, setTool, base, switchBase, hasAoi, onClear, onFit }) {
           </Tooltip>
         ))}
         <div className="my-0.5 h-px bg-white/10" />
-        <Tooltip label="Fit to AOI" side="right">
+        <Tooltip label="Zoom to area" side="right">
           <button
             onClick={onFit}
             disabled={!hasAoi}
             className="icon-btn disabled:opacity-40 disabled:pointer-events-none"
-            aria-label="Fit to AOI"
+            aria-label="Zoom to area"
           >
             <Icon name="target" size={17} />
           </button>
         </Tooltip>
-        <Tooltip label="Clear AOI" side="right">
+        <Tooltip label="Clear area" side="right">
           <button
             onClick={onClear}
             disabled={!hasAoi}
             className="icon-btn hover:!text-danger disabled:opacity-40 disabled:pointer-events-none"
-            aria-label="Clear AOI"
+            aria-label="Clear area"
           >
             <Icon name="trash" size={17} />
           </button>
@@ -424,8 +424,8 @@ function AoiHud({ aoi, onFit, onClear, compact }) {
   return (
     <div className="absolute right-3 top-3 z-10 w-52 card-elevated p-3 shadow-lg">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-primary flex items-center gap-1">
-          <Icon name="target" size={12} /> AOI
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-primary flex items-center gap-1">
+          <Icon name="target" size={12} /> Your area
         </span>
         <div className="flex gap-1">
           <button onClick={onFit} className="icon-btn p-1" aria-label="Fit">
