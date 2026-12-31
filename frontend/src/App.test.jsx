@@ -31,6 +31,14 @@ describe('routing', () => {
     expect(await screen.findByRole('heading', { name: 'Privacy and data' })).toBeInTheDocument()
   })
 
+  it('shows the about page without signing in', async () => {
+    renderAt('/about')
+    expect(await screen.findByRole('heading', { name: 'About ORBIT-X' })).toBeInTheDocument()
+    for (const name of ['About the project', 'Workflow', 'Things implemented', 'What it would take to be a product', 'Technology and architecture']) {
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument()
+    }
+  })
+
   it('sends signed-out visitors from private pages to sign in', async () => {
     renderAt('/account')
     expect(await screen.findByRole('link', { name: /create account/i })).toBeInTheDocument()

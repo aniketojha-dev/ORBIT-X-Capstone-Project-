@@ -14,6 +14,7 @@ const HistoryPage = lazyWithRetry(() => import('./pages/HistoryPage'))
 const AccountPage = lazyWithRetry(() => import('./pages/AccountPage'))
 const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'))
 const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage'))
+const AboutPage = lazyWithRetry(() => import('./pages/AboutPage'))
 
 function RequireAuth({ children }) {
   const { user } = useAuth()
@@ -58,11 +59,29 @@ function NotFound() {
   )
 }
 
+// Public page; signed-in users see it inside the app frame.
+function About() {
+  const { user } = useAuth()
+  if (!user) {
+    return (
+      <Suspense fallback={null}>
+        <AboutPage />
+      </Suspense>
+    )
+  }
+  return (
+    <Shelled>
+      <AboutPage embedded />
+    </Shelled>
+  )
+}
+
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/about" element={<About />} />
       <Route
         path="/privacy"
         element={
