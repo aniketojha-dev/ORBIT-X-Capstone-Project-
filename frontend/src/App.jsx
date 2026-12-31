@@ -12,6 +12,7 @@ const NewAnalysisPage = lazyWithRetry(() => import('./pages/NewAnalysisPage'))
 const AnalysisPage = lazyWithRetry(() => import('./pages/AnalysisPage'))
 const HistoryPage = lazyWithRetry(() => import('./pages/HistoryPage'))
 const AccountPage = lazyWithRetry(() => import('./pages/AccountPage'))
+const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'))
 
 function RequireAuth({ children }) {
   const { user } = useAuth()
@@ -45,6 +46,14 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route
+        path="/privacy"
+        element={
+          <Suspense fallback={null}>
+            <PrivacyPage />
+          </Suspense>
+        }
+      />
 
       <Route
         path="/"

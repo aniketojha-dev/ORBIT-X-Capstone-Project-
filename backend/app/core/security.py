@@ -21,10 +21,11 @@ def verify_password(plain: str, hashed: str | None) -> bool:
         return False
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
+        "ver": version,
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
         "type": "access",
@@ -32,12 +33,15 @@ def create_access_token(user_id: int) -> str:
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
-def decode_access_token(token: str) -> int | None:
+def decode_access_token(token: str) -> tuple[int, int] | None:
+    """Return (user_id, token_version), or None if the token is invalid.
+    Tokens issued before versions existed count as version 0."""
     try:
         payload = jwt.decode(
             token, settings.secret_key, algorithms=[settings.algorithm], options={"require": ["exp", "sub"]}
         )
-        sub = payload.get("sub")
-        return int(sub) if sub is not None else None
-    except (jwt.PyJWTError, ValueError):
+        if payload.get("type", "access") != "access":
+            return None
+        return int(payload["sub"]), int(payload.get("ver", 0))
+    except (jwt.PyJWTError, ValueError, TypeError, KeyError):
         return None

@@ -9,6 +9,9 @@ const REQUEST_TIMEOUT_MS = 30000
 
 export const UNAUTHORIZED_EVENT = 'orbitx:unauthorized'
 
+// A 401 from these means "wrong email or password", not "session ended".
+const SIGN_IN_PATHS = ['/auth/login', '/auth/register', '/auth/demo']
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -55,7 +58,7 @@ async function rawFetch(path, options = {}) {
     clearTimeout(timer)
   }
 
-  if (resp.status === 401 && token && !path.startsWith('/auth/')) {
+  if (resp.status === 401 && token && !SIGN_IN_PATHS.includes(path)) {
     // Session expired or revoked: sign out everywhere in the app.
     clearToken()
     window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
@@ -95,6 +98,7 @@ export const api = {
   get: (path) => request(path),
   post: (path, data) => request(path, { method: 'POST', body: JSON.stringify(data) }),
   put: (path, data) => request(path, { method: 'PUT', body: JSON.stringify(data) }),
-  del: (path) => request(path, { method: 'DELETE' }),
+  del: (path, data) =>
+    request(path, { method: 'DELETE', ...(data === undefined ? {} : { body: JSON.stringify(data) }) }),
   image: imageUrl,
 }
