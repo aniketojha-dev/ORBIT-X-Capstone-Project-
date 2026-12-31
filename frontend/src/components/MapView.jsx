@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import maplibregl from 'maplibre-gl'
+import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import Icon from './ui/Icon'
 import Tooltip from './ui/Tooltip'
@@ -226,10 +226,10 @@ export default function MapView({
     const map = mapInstance.current
     if (!map || !loaded || !interactive) return
 
-    const active = tool !== 'none'
-
+    // Read the current tool through the ref: these handlers are registered
+    // once and must see tool changes without being re-attached.
     const onDown = (e) => {
-      if (!active) return
+      if (toolRef.current === 'none') return
       if (toolRef.current === 'rectangle') {
         drawStartRef.current = { lng: e.lngLat.lng, lat: e.lngLat.lat }
         drawPointsRef.current = []
@@ -335,7 +335,7 @@ export default function MapView({
         onFit={fitAoi}
       />}
 
-      {aoi && drawEnabled && <AoiHud aoi={aoi} onFit={fitAoi} onClear={clearAoi} compact={!!regions?.length} />}
+      {aoi && drawEnabled && <AoiHud aoi={aoi} onFit={fitAoi} onClear={clearAoi}  />}
 
       {base === 'imagery' && (
         <div className="absolute bottom-2 left-2 z-10 text-[11px] px-1.5 py-0.5 rounded glass-subtle text-white/80">
@@ -416,7 +416,7 @@ function Toolbar({ tool, setTool, base, switchBase, hasAoi, onClear, onFit }) {
   )
 }
 
-function AoiHud({ aoi, onFit, onClear, compact }) {
+function AoiHud({ aoi, onFit, onClear }) {
   const area = polygonAreaKm2(aoi)
   const perim = polygonPerimeterKm(aoi)
   const verts = polygonVertexCount(aoi)
