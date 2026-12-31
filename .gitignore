@@ -47,6 +47,9 @@ build/
 *.db
 *.sqlite
 *.sqlite3
+*.db-shm
+*.db-wal
+*.db-journal
 orbitx.db
 
 # --- Generated analysis output & runtime artifacts ---
@@ -67,3 +70,11 @@ coverage/
 # --- Misc ---
 *.tmp
 *.bak
+
+# --- End-to-end test output ---
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# --- Local tool settings ---
+.claude/
