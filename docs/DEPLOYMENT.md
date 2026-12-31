@@ -89,8 +89,8 @@ https://<your-service>.onrender.com/api/v1/health
 Render's own health check uses `/api/v1/health/live`, which never touches the
 database, so a slow or paused database cannot make Render restart the server in a loop.
 
-On first start the API also queues the demo's example analysis (Hussain Sagar,
-Hyderabad, 2024). On the free instance's small CPU share it takes a few minutes.
+On first start the API also queues the demo's example analysis (the Navi Mumbai
+airport site, 2017 to 2024). On the free instance's small CPU share it takes a few minutes.
 
 ### Make the data permanent (optional, about 5 minutes)
 
@@ -110,18 +110,22 @@ asks for them and a Blueprint sync never touches them.
 From now on, every push to `main` that passes CI redeploys the API automatically
 (`autoDeployTrigger: checksPass` in `render.yaml`).
 
-## 3. GitHub: keep-alive and uptime alerts
+## 3. GitHub: daily health check
 
-The **Keep demo awake** workflow pings the API's health check every 10 minutes
-from 00:00 to 18:59 UTC (05:30 to 00:29 in India). That keeps the free Render
-instance from sleeping during the day, so visitors don't wait for it to wake and
-data isn't reset by sleep. Awake 19 hours a day uses about 590 of Render's 750
-free monthly hours. If the API doesn't answer healthy after several tries, the run
-fails and GitHub emails you, which works as a free uptime alert.
+The **Daily health check** workflow calls the API's health check once a day. If
+the API doesn't answer healthy after several tries, the run fails and GitHub emails
+you, so you hear about a broken demo before anyone else does. It does not keep the
+server awake: the free Render instance still sleeps after 15 minutes without visits.
 
-It pings the live address by default. If your Render address differs, add a
+**Before a demo:** open the site about a minute early. The sign-in page wakes the
+server, and a status badge (also in the app header) shows **Online**, **Waking up**
+(with a timer), **Sleeping** or **Offline** (with a retry button); the demo account and its example analysis are
+recreated on every start. You can also wake it with **Actions → Daily health check →
+Run workflow**.
+
+It checks the live address by default. If your Render address differs, add a
 repository variable `API_URL` under **Settings → Secrets and variables → Actions →
-Variables**. Run it once by hand under **Actions → Keep demo awake → Run workflow**.
+Variables**.
 
 ## 4. Vercel: the frontend
 
@@ -147,6 +151,22 @@ Open your Vercel URL:
   the metrics, the before/after/change images, and the regions on the map.
 - Create a real account and run your own analysis to test the full workflow.
 
+## Rolling back a bad release
+
+Both hosts keep every earlier build, so going back takes a minute and needs no code.
+
+1. **Website (Vercel):** project **orbitx** → **Deployments** → the last good deployment →
+   **⋯** → **Promote to Production**. Vercel switches instantly.
+2. **API (Render):** service **orbitx-api** → **Events** → the last good deploy →
+   **Rollback**. Render rebuilds nothing; it restarts the earlier image.
+3. **Code:** revert the merge on GitHub (**Revert** button on the pull request) so the next
+   automatic deploy doesn't bring the bad version back.
+
+Database changes roll back too: every migration has a tested `downgrade`
+(`backend/tests/test_migrations.py`). On the free setup the API's SQLite data resets on
+every restart anyway; with Supabase, run `alembic downgrade -1` against it only if the bad
+release added a migration.
+
 ## How the free tiers behave
 
 | Behaviour | Effect | What handles it |
@@ -154,7 +174,7 @@ Open your Vercel URL:
 | Render's free service sleeps after 15 min with no requests | The first visit after that takes about a minute | The sign-in page shows a "waking up the server" notice and retries |
 | Free instance has a small CPU share | An analysis takes a few minutes instead of seconds | Progress is shown live; the job keeps running while the page polls |
 | 750 free instance hours per month per Render workspace | Enough for one service running all month | Keep only one free service in the workspace |
-| Supabase pauses free projects after ~7 days of inactivity | The API's database calls fail until you restore the project in the dashboard | The **Keep demo awake** workflow calls `/health` every 10 minutes during the day, which queries the database |
+| Supabase pauses free projects after ~7 days of inactivity | The API's database calls fail until you restore the project in the dashboard | The **Daily health check** workflow calls `/health` once a day, which queries the database |
 | GitHub pauses scheduled workflows after 60 days without repo activity | Keep-alive stops | Push any commit, or re-enable the workflow under **Actions** |
 | Container disk is wiped on every sleep, restart and deploy | Nothing is lost | Data lives in Supabase Postgres and images in Supabase Storage |
 | A restart, redeploy or sleep mid-analysis | The job is picked up again on the next start, without using up a retry | On shutdown the worker hands its running job back to the queue; a crash is caught by heartbeats and stuck-job recovery |

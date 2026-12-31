@@ -22,6 +22,7 @@ from app.core.errors import (
     NoSatelliteSceneError,
 )
 from app.geospatial import bbox_from_geojson, detect_change, extract_regions, summarize
+from app.geospatial.change_detection import count_regions
 from app.geospatial.raster import Grid, SceneData, make_grid, read_scene
 from app.geospatial.render import render_outputs
 from app.repositories.analysis_repo import AnalysisRepository, OwnershipLostError
@@ -191,7 +192,9 @@ def run_analysis(db, analysis) -> None:
         regions = extract_regions(
             result, grid.transform, lambda lat: grid.pixel_area_m2(lat), settings.max_regions
         )
-        summary["region_count"] = len(regions)
+        # Every separate changed patch counts; only the largest ones get outlines.
+        summary["region_count"] = count_regions(result.mask)
+        summary["regions_outlined"] = len(regions)
         spectral = summary.pop("spectral")
         cloud = {"before": before.cloud_cover, "after": after.cloud_cover}
         dates = {"before": before.datetime or analysis.before_date, "after": after.datetime or analysis.after_date}
@@ -201,7 +204,7 @@ def run_analysis(db, analysis) -> None:
         )
         explanation = build_explanation(
             summary={**summary, "spectral": spectral},
-            region_count=len(regions), cloud=cloud, dates=dates, resolution_m=resolution_m,
+            region_count=summary["region_count"], regions_outlined=len(regions), cloud=cloud, dates=dates, resolution_m=resolution_m,
         )
 
         stage("RENDERING", 85, "Rendering output imagery")

@@ -4,6 +4,7 @@ Analyses are addressable directly by their uid (``/analyses/{uid}``); the
 older project-scoped paths are kept for compatibility.
 """
 import json
+from datetime import timezone
 import logging
 
 from fastapi import APIRouter, Depends, Query
@@ -42,6 +43,19 @@ log = logging.getLogger("orbitx.api.analyses")
 _IMAGE_NAMES = ("before.png", "after.png", "mask.png", "overlay.png")
 
 
+
+def _utc_iso(value) -> str | None:
+    """ISO time with an explicit UTC offset.
+
+    SQLite returns stored times without their time zone, which browsers then
+    read as local time, so created and finished times disagreed by hours.
+    """
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
+
 def _loads(value):
     return json.loads(value) if value else None
 
@@ -76,7 +90,7 @@ def _summary_fields(a: Analysis) -> dict:
         before_date=a.before_date,
         after_date=a.after_date,
         change_summary=_loads(a.change_summary),
-        created_at=a.created_at.isoformat() if a.created_at else None,
+        created_at=_utc_iso(a.created_at),
         completed_at=a.completed_at,
     )
 

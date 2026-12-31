@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { ServerStatusProvider } from './context/ServerStatusContext'
 import { ToastProvider } from './components/ui/Toast'
 import App from './App'
 
@@ -13,11 +14,13 @@ function renderAt(path) {
   )
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </AuthProvider>
+      <ServerStatusProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </AuthProvider>
+      </ServerStatusProvider>
     </MemoryRouter>,
   )
 }

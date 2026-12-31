@@ -83,6 +83,7 @@ def build_explanation(
     *,
     summary: dict,
     region_count: int,
+    regions_outlined: int | None = None,
     cloud: dict,
     dates: dict,
     resolution_m: float,
@@ -107,6 +108,8 @@ def build_explanation(
     detections = []
     if region_count:
         detections.append(f"{region_count} changed region(s) were delineated (minimum mapping unit applies).")
+        if regions_outlined is not None and regions_outlined < region_count:
+            detections.append(f"The {regions_outlined} largest are outlined on the map and listed below.")
         breakdown = ", ".join(
             f"{CLASS_LABELS[c]} {p:.1f}%"
             for c, p in sorted(summary["class_pct"].items(), key=lambda kv: -kv[1])

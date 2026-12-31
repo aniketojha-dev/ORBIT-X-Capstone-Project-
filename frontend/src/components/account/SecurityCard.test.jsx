@@ -46,13 +46,13 @@ describe('SecurityCard', () => {
   })
 
   it('shows the server message when the current password is wrong', async () => {
-    auth.changePassword.mockRejectedValue(new ApiError(403, 'WRONG_PASSWORD', 'Your password is not correct.'))
+    auth.changePassword.mockRejectedValue(new ApiError(403, 'WRONG_PASSWORD', 'Your current password is not correct.'))
     renderCard()
     type('Current password', 'nope-1')
     type('New password', 'new-pass-22')
     type('Repeat new password', 'new-pass-22')
     fireEvent.click(screen.getByRole('button', { name: /change password/i }))
-    expect(await screen.findByText('Your password is not correct.')).toBeInTheDocument()
+    expect(await screen.findByText('Your current password is not correct.')).toBeInTheDocument()
   })
 
   it('deletes the account only after the password is entered', async () => {

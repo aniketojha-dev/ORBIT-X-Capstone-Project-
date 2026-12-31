@@ -99,7 +99,7 @@ def test_demo_login_seed_and_lockdown(client, monkeypatch):
         assert uid is not None
         assert demo_service.seed_demo(db) is None  # already has a queued analysis
         a = db.query(Analysis).filter_by(analysis_uid=uid).one()
-        assert a.status == "QUEUED" and a.area.name.startswith("Hussain Sagar")
+        assert a.status == "QUEUED" and a.area.name == demo_service.DEMO_AREA_NAME
     finally:
         db.close()
 
@@ -144,3 +144,14 @@ def test_supabase_delete_removes_objects_in_one_call():
                       {"prefixes": ["OX-1/before.png", "OX-1/overlay.png"]})]
     with pytest.raises(StorageError):
         store.delete(["../escape.png"])
+
+
+def test_production_refuses_a_weak_or_default_secret():
+    import pytest
+    from app.core.config import Settings
+
+    for weak in ("change-me-in-production", "short-secret"):
+        with pytest.raises(ValueError, match="SECRET_KEY"):
+            Settings(app_env="production", secret_key=weak, _env_file=None)
+    ok = Settings(app_env="production", secret_key="x" * 40, _env_file=None)
+    assert ok.is_production

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { api, getToken, setToken, clearToken, UNAUTHORIZED_EVENT } from '../api/client'
 
 const AuthContext = createContext(null)
@@ -39,14 +39,45 @@ export function AuthProvider({ children }) {
   }, [])
 
   // Any API call that gets a 401 signs the user out (see api/client.js).
+  // A demo session ends whenever the free server restarts (the demo data is
+  // recreated then), so a demo visitor is signed back in to the demo quietly
+  // instead of seeing "session expired". Several 401s at once share one retry.
+  const demoRetry = useRef(null)
   useEffect(() => {
     const onUnauthorized = () => {
+      let stored = null
+      try {
+        stored = JSON.parse(localStorage.getItem(USER_KEY) || 'null')
+      } catch {
+        stored = null
+      }
+      if (stored?.is_demo || demoRetry.current) {
+        if (!demoRetry.current) {
+          demoRetry.current = api
+            .post('/auth/demo')
+            .then((res) => {
+              startSession(res)
+              // Reload so every page fetches with the new session. Old demo
+              // analyses are gone after a restart, so their pages go home.
+              if (window.location.pathname.startsWith('/analysis/')) window.location.replace('/')
+              else window.location.reload()
+            })
+            .catch(() => {
+              setSessionExpired(true)
+              logout()
+            })
+            .finally(() => {
+              demoRetry.current = null
+            })
+        }
+        return
+      }
       setSessionExpired(true)
       logout()
     }
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-  }, [logout])
+  }, [logout, startSession])
 
   // Validate a stored session once on startup (token may have expired).
   useEffect(() => {

@@ -1,24 +1,23 @@
-name: Keep demo awake
+name: Daily health check
 
-# Render's free plan puts the API to sleep after 15 minutes without visits, and
-# the next visitor waits about a minute while it wakes. Each wake-up also starts
-# with an empty database (no Supabase configured), so sleeping wipes visitor
-# accounts too. Pinging every 10 minutes during the day keeps it awake.
+# Once a day, checks that the live API answers and is healthy. It does not
+# keep the free Render server awake: after 15 minutes without visitors it
+# sleeps, and the next visit takes about a minute while it wakes (the sign-in
+# page says so). The demo account and its example analysis are recreated on
+# every start, so the demo always works after waking.
 #
-# Budget: Render gives 750 free instance hours a month per workspace. Awake
-# 19 hours a day (00:00-18:59 UTC = 05:30-00:29 in India) uses about 590 hours,
-# leaving room for other free services in the same workspace.
+# Monitoring: if the API does not answer healthy after several tries, this run
+# fails and GitHub emails the repository owner.
 #
-# Monitoring: if the API does not answer after several tries, this run fails
-# and GitHub emails the repository owner about the failed scheduled workflow.
+# Before showing the demo, open the site about a minute early to wake it, or
+# run this workflow by hand under Actions -> Daily health check -> Run workflow.
 #
 # API_URL: optional repository variable; defaults to the live service below.
-# Note: GitHub pauses scheduled workflows after 60 days without repo activity,
-# and may start scheduled runs a few minutes late.
+# Note: GitHub pauses scheduled workflows after 60 days without repo activity.
 
 on:
   schedule:
-    - cron: "*/10 0-18 * * *"
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 concurrency:

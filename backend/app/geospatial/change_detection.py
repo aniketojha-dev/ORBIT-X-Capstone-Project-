@@ -86,11 +86,23 @@ def otsu_threshold(values: np.ndarray, bins: int = 256) -> float:
     return float(centers[int(np.argmax(between))])
 
 
+# Percentile above which change values are capped when picking the threshold.
+OUTLIER_PERCENTILE = 99.0
+
+
 def change_threshold(magnitude: np.ndarray, valid: np.ndarray, floor: float) -> float:
+    """Otsu threshold on the change magnitudes, never below ``floor``.
+
+    A few extreme pixels (sun glint, saturated or edge pixels) can stretch the
+    histogram so far that Otsu separates them from everything else, and real
+    change, even a whole new airport, falls below the threshold. Capping the
+    top 1% of values first keeps the split between changed and unchanged land.
+    """
     sample = magnitude[valid]
     if sample.size == 0:
         return floor
-    return max(floor, otsu_threshold(sample))
+    cap = float(np.percentile(sample, OUTLIER_PERCENTILE))
+    return max(floor, otsu_threshold(np.minimum(sample, cap)))
 
 
 def clean_mask(mask: np.ndarray, valid: np.ndarray, min_pixels: int) -> np.ndarray:
@@ -210,6 +222,11 @@ def summarize(result: ChangeResult, pixel_area_m2: float) -> dict[str, Any]:
             "ndvi_after_avg": mean_over(result.after_idx["ndvi"], result.valid),
         },
     }
+
+
+def count_regions(mask: np.ndarray) -> int:
+    """Number of separate changed patches (8-connected), as extract_regions sees them."""
+    return int(ndimage.label(mask, structure=np.ones((3, 3), bool))[1])
 
 
 def extract_regions(result: ChangeResult, transform, pixel_area_fn, max_regions: int) -> list[dict]:

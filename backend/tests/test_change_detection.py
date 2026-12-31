@@ -81,3 +81,30 @@ def test_otsu_splits_bimodal_data():
     data = np.concatenate([np.full(1000, 0.01), np.full(1000, 0.5)])
     t = otsu_threshold(data)
     assert 0.01 < t < 0.5
+
+
+def test_threshold_ignores_a_few_extreme_pixels():
+    # Regression (Navi Mumbai airport, 2017 -> 2024): under 1% of pixels with
+    # huge values pushed the Otsu threshold to 0.70, hiding real construction.
+    from app.geospatial.change_detection import change_threshold
+
+    rng = np.random.default_rng(0)
+    unchanged = rng.normal(0.07, 0.03, 9000).clip(0)
+    changed = rng.normal(0.22, 0.04, 900).clip(0)
+    outliers = rng.uniform(1.2, 2.1, 60)  # 0.6% of pixels
+    magnitude = np.concatenate([unchanged, changed, outliers]).astype(np.float32)
+    assert otsu_threshold(magnitude) > 0.3  # the old behaviour
+    t = change_threshold(magnitude, np.ones(magnitude.size, bool), floor=0.08)
+    assert 0.08 <= t < 0.2
+    assert (changed > t).mean() > 0.9
+
+
+def test_region_count_is_not_capped_by_the_outline_limit():
+    # Regression: the airport result showed exactly 200 regions because only the
+    # 200 largest are outlined; the true count must be reported.
+    from app.geospatial.change_detection import count_regions
+
+    mask = np.zeros((60, 60), bool)
+    for i in range(5):
+        mask[i * 12 : i * 12 + 4, 5:9] = True  # five separate patches
+    assert count_regions(mask) == 5

@@ -27,3 +27,24 @@ def test_legacy_database_is_stamped_and_upgraded(tmp_path, monkeypatch):
     assert {"attempts", "heartbeat_at", "worker_id", "before_scene_date"} <= cols
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT count(*) FROM users").scalar() == 1
+
+
+def test_every_migration_rolls_back_and_reapplies(tmp_path):
+    # Rolling back a release must be able to undo its schema change, and the
+    # schema must come back identical when the release is applied again.
+    url = f"sqlite:///{(tmp_path / 'rollback.db').as_posix()}"
+    cfg = database._alembic_config()
+    cfg.set_main_option("sqlalchemy.url", url)
+
+    def schema():
+        insp = inspect(create_engine(url))
+        return {t: sorted(c["name"] for c in insp.get_columns(t)) for t in insp.get_table_names()}
+
+    command.upgrade(cfg, "head")
+    full = schema()
+    command.downgrade(cfg, "-1")
+    assert "token_version" not in schema()["users"]
+    command.downgrade(cfg, "base")
+    assert set(schema()) <= {"alembic_version"}
+    command.upgrade(cfg, "head")
+    assert schema() == full

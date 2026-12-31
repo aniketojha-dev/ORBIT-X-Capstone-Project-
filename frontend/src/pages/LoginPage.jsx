@@ -1,22 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { api } from '../api/client'
 import Button from '../components/ui/Button'
 import { Field, TextInput } from '../components/ui/Field'
-import Icon from '../components/ui/Icon'
 import Alert from '../components/ui/Alert'
+import AuthLayout from '../components/layout/AuthLayout'
+import ServerStatusBadge from '../components/ServerStatusBadge'
+import { useServerStatus } from '../context/ServerStatusContext'
 
 export default function LoginPage() {
   const { login, demoLogin, sessionExpired } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const from = location.state?.from?.pathname || '/'
+  // Where the visitor was heading before being asked to sign in (a shared link).
+  const target = location.state?.from
+  const from = target?.pathname ? `${target.pathname}${target.search || ''}` : '/'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const server = useServerStatus()
+  const serverStarting = server.status === 'checking' || server.status === 'waking'
   const [demoBusy, setDemoBusy] = useState(false)
 
   async function onDemo() {
@@ -24,7 +28,7 @@ export default function LoginPage() {
     setDemoBusy(true)
     try {
       await demoLogin()
-      navigate('/', { replace: true })
+      navigate(from, { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -47,36 +51,14 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center px-4 animate-[fadeInUp_.35s_ease]">
-      <div className="w-full max-w-md">
-        {/* Brand */}
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center shadow-glow ring-4 ring-white/5">
-            <Icon name="satellite" size={24} className="text-ink-inverse" strokeWidth={1.6} />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gradient">ORBIT-X</h1>
-            <p className="text-xs text-muted uppercase tracking-[0.16em] font-medium">AI Satellite Intelligence</p>
-          </div>
-        </div>
-
+    <AuthLayout>
         <div className="card-elevated p-7 sm:p-8">
-          <h2 className="text-lg font-semibold text-ink mb-1">Welcome back</h2>
+          <h1 className="text-lg font-semibold text-ink mb-1">Welcome back</h1>
           <p className="text-sm text-muted mb-5">Sign in to your workspace</p>
 
-          {server.waking && (
-            <Alert variant="info" className="mb-4" icon="refresh">
-              Waking up the server. The free hosting tier sleeps when idle, so the first visit can take up to a minute.
-            </Alert>
-          )}
-          {server.down && (
-            <Alert variant="warning" className="mb-4">
-              The server is not responding right now. It may be restarting or under maintenance.{' '}
-              <button type="button" className="underline font-medium" onClick={server.retry}>Try again</button>
-            </Alert>
-          )}
+          <ServerStatusBadge className="mb-5" />
 
-          {server.demo && (
+          {(server.demo || serverStarting) && (
             <>
               <Button
                 type="button"
@@ -85,11 +67,16 @@ export default function LoginPage() {
                 icon="satellite"
                 className="w-full"
                 loading={demoBusy}
+                disabled={serverStarting}
                 onClick={onDemo}
               >
                 {demoBusy ? 'Opening demo…' : 'Try the live demo'}
               </Button>
-              <p className="text-xs text-muted text-center mt-2">No sign-up. Opens a shared workspace with a finished example analysis.</p>
+              <p className="text-xs text-muted text-center mt-2">
+                {serverStarting
+                  ? 'The demo opens as soon as the server is awake.'
+                  : 'No sign-up. Opens a shared workspace with a finished example analysis.'}
+              </p>
               <div className="flex items-center gap-3 my-5 text-xs text-muted">
                 <span className="h-px flex-1 bg-white/10" /> or sign in <span className="h-px flex-1 bg-white/10" />
               </div>
@@ -137,41 +124,6 @@ export default function LoginPage() {
             </Link>
           </p>
         </div>
-      </div>
-    </div>
+    </AuthLayout>
   )
-}
-
-// Polls /health until the API answers: free hosts sleep when idle and take a
-// while to wake. Reports whether the server offers the public demo, and says
-// so plainly (with a retry) if the server stays unreachable.
-function useServerStatus() {
-  const [state, setState] = useState({ demo: false, waking: false, down: false })
-  const [round, setRound] = useState(0)
-  useEffect(() => {
-    let cancelled = false
-    let timer
-    let attempts = 0
-    const check = async () => {
-      try {
-        const health = await api.get('/health')
-        if (!cancelled) setState({ demo: !!health?.demo, waking: false, down: false })
-      } catch {
-        attempts += 1
-        if (cancelled) return
-        if (attempts < 24) {
-          setState((s) => ({ ...s, waking: true, down: false }))
-          timer = setTimeout(check, 5000)
-        } else {
-          setState({ demo: false, waking: false, down: true })
-        }
-      }
-    }
-    check()
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [round])
-  return { ...state, retry: () => setRound((r) => r + 1) }
 }

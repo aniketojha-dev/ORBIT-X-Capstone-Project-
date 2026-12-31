@@ -27,6 +27,15 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
+        // When the local API is stopped, answer 502 like Render's proxy does,
+        // so the server badge and error states behave as in production.
+        configure: (proxy) => {
+          proxy.on('error', (_err, _req, res) => {
+            if (res.headersSent || typeof res.writeHead !== 'function') return
+            res.writeHead(502, { 'Content-Type': 'text/plain' })
+            res.end('API unreachable')
+          })
+        },
       },
     },
   },

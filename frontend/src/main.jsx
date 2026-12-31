@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import { AuthProvider } from './context/AuthContext'
+import { ServerStatusProvider } from './context/ServerStatusContext'
 import { ToastProvider } from './components/ui/Toast'
 import './index.css'
 
@@ -14,11 +15,13 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     >
       <div className="aurora" aria-hidden="true" />
       <BrowserRouter>
-        <AuthProvider>
-          <ToastProvider>
-            <App />
-          </ToastProvider>
-        </AuthProvider>
+        <ServerStatusProvider>
+          <AuthProvider>
+            <ToastProvider>
+              <App />
+            </ToastProvider>
+          </AuthProvider>
+        </ServerStatusProvider>
       </BrowserRouter>
     </ErrorBoundary>
   </React.StrictMode>,

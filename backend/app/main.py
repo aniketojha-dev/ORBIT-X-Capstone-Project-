@@ -98,9 +98,28 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         loc = [str(p) for p in err.get("loc", []) if p not in ("body", "query", "path")]
         msg = str(err.get("msg", "Invalid value")).removeprefix("Value error, ")
         fields.append({"field": ".".join(loc), "message": msg})
-    first = fields[0] if fields else {"field": "", "message": "Invalid request"}
-    message = f"{first['field']}: {first['message']}" if first["field"] else first["message"]
+    errors = exc.errors()
+    message = _plain_message(errors[0], fields[0]["field"]) if errors else "Invalid request"
     return _error(422, "VALIDATION_ERROR", message, request, fields=fields)
+
+
+def _plain_message(err: dict, field: str) -> str:
+    """One readable sentence for people; ``fields`` keeps the technical detail."""
+    name = field.rsplit(".", 1)[-1].replace("_", " ") or "value"
+    label = name[:1].upper() + name[1:]
+    kind = err.get("type", "")
+    msg = str(err.get("msg", "Invalid value")).removeprefix("Value error, ")
+    if "email" in name and ("email" in msg.lower() or kind == "value_error"):
+        return "Enter a valid email address."
+    if kind == "missing":
+        return f"{label} is required."
+    if kind == "string_too_short":
+        return f"{label} is too short."
+    if kind == "string_too_long":
+        return f"{label} is too long."
+    if kind.startswith("value_error") or kind == "assertion_error":
+        return msg  # our own validators already write full sentences
+    return f"{label}: {msg}" if field else msg
 
 
 @app.exception_handler(StarletteHTTPException)

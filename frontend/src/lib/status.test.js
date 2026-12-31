@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canDelete, isRunning, statusLabel } from './status'
+import { canDelete, isRunning, statusLabel, statusShort } from './status'
 
 describe('analysis status helpers', () => {
   it('treats pipeline stages as running, final states as not', () => {
@@ -16,7 +16,14 @@ describe('analysis status helpers', () => {
   })
 
   it('falls back to the raw status for unknown values', () => {
-    expect(statusLabel('COMPLETED')).toBe('Complete')
+    expect(statusLabel('COMPLETED')).toBe('Completed')
     expect(statusLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW')
+  })
+
+  it('uses one short word per status on badges', () => {
+    expect(statusShort('QUEUED')).toBe('Queued')
+    expect(statusShort('CHANGE_DETECTION')).toBe('In progress')
+    expect(statusShort('COMPLETED')).toBe('Completed')
+    expect(statusShort('FAILED')).toBe('Failed')
   })
 })

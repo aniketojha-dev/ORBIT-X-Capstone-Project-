@@ -1,23 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { statusLabel, isRunning, canDelete } from '../lib/status'
+import { statusShort, isRunning, canDelete } from '../lib/status'
+import { analysisTitle, formatDate, formatPct, formatRange } from '../lib/format'
 import Card from '../components/ui/Card'
-import Button from '../components/ui/Button'
 import Icon from '../components/ui/Icon'
 import StatusBadge from '../components/ui/StatusBadge'
 import { TextInput, Select } from '../components/ui/Field'
 import EmptyState from '../components/ui/EmptyState'
+import Alert from '../components/ui/Alert'
+import Button from '../components/ui/Button'
 import { SkeletonCard } from '../components/ui/Skeleton'
 import DeleteAnalysisDialog from '../components/analysis/DeleteAnalysisDialog'
 import { useAuth } from '../context/AuthContext'
+import { useServerStatus } from '../context/ServerStatusContext'
 
 export default function HistoryPage() {
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const [history, setHistory] = useState([])
   const [toDelete, setToDelete] = useState(null)
   const { user } = useAuth()
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState(searchParams.get('q') || '')
   const [statusFilter, setStatusFilter] = useState('all')
   const [sortDir, setSortDir] = useState('newest')
@@ -29,14 +34,23 @@ export default function HistoryPage() {
       const res = await api.get('/analyses')
       const list = res || []
       setHistory(list)
+      setLoadError('')
       return list
-    } catch {
-      setHistory([])
-      return []
+    } catch (err) {
+      // Keep what is already on screen; an empty list would wrongly say
+      // "No analyses yet" while the server is unreachable.
+      setLoadError(err.message || 'Could not load your analyses.')
+      return null
     } finally {
       setLoading(false)
     }
   }, [])
+
+  // When the server comes back after an outage, reload without a click.
+  const server = useServerStatus()
+  useEffect(() => {
+    if (server.status === 'online' && loadError) load()
+  }, [server.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let cancelled = false
@@ -44,7 +58,7 @@ export default function HistoryPage() {
 
     async function loop() {
       const list = await load()
-      if (cancelled) return
+      if (cancelled || !list) return
       runningRef.current = list.filter((a) => isRunning(a.status))
       // Keep polling while any analysis is still running so statuses update in
       // place; stop once everything has reached a terminal state.
@@ -73,9 +87,11 @@ export default function HistoryPage() {
       list = list.filter(
         (a) =>
           a.analysis_id.toLowerCase().includes(q) ||
+          (a.area_name || '').toLowerCase().includes(q) ||
+          formatRange(a.before_date, a.after_date).toLowerCase().includes(q) ||
           (a.before_date && a.before_date.includes(q)) ||
           (a.after_date && a.after_date.includes(q)) ||
-          statusLabel(a.status).toLowerCase().includes(q)
+          statusShort(a.status).toLowerCase().includes(q)
       )
     }
     // Sort
@@ -93,7 +109,7 @@ export default function HistoryPage() {
         <div>
           <h1 className="text-2xl font-bold text-ink">History</h1>
           <p className="text-sm text-muted mt-0.5">
-            {history.length} {history.length === 1 ? 'analysis' : 'analyses'} in workspace
+            {loadError && history.length === 0 ? 'Your analyses appear here once the server responds.' : `${history.length} ${history.length === 1 ? 'analysis' : 'analyses'} in workspace`}
           </p>
         </div>
       </div>
@@ -109,15 +125,16 @@ export default function HistoryPage() {
               <TextInput
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by ID, date, status…"
+                placeholder="Search by place, date or ID…"
+                aria-label="Search analyses"
                 className="pl-9"
               />
             </div>
           </div>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-44">
+          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-44" aria-label="Filter by status">
             <option value="all">All statuses</option>
             <option value="completed">Completed</option>
-            <option value="running">Running</option>
+            <option value="running">In progress</option>
             <option value="failed">Failed</option>
           </Select>
           <button
@@ -127,37 +144,43 @@ export default function HistoryPage() {
             <Icon name={sortDir === 'newest' ? 'chevronDown' : 'chevronUp'} size={14} />
             {sortDir === 'newest' ? 'Newest first' : 'Oldest first'}
           </button>
-          <div className="ml-auto hidden sm:block">
-            <Button variant="ghost" size="sm" icon="refresh" onClick={() => { setLoading(true); api.get('/analyses').then((r) => setHistory(r || [])).catch(() => setHistory([])).finally(() => setLoading(false)) }}>
-              Refresh
-            </Button>
-          </div>
         </div>
       </Card>
+
+      {loadError && (
+        <Alert
+          variant="danger"
+          title="Could not load your analyses"
+          action={<Button variant="ghost" size="sm" icon="refresh" onClick={() => { setLoading(true); load() }}>Try again</Button>}
+        >
+          {loadError}
+        </Alert>
+      )}
 
       {/* Table */}
       {loading ? (
         <div className="space-y-3">
           <SkeletonCard rows={6} />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : loadError && history.length === 0 ? null : filtered.length === 0 ? (
         <EmptyState
           icon="history"
           title={history.length === 0 ? 'No analyses yet' : 'No results match your filter'}
           description={history.length === 0 ? 'Run an analysis and it will appear here.' : 'Try adjusting your search or filter.'}
-          actionLabel={history.length === 0 ? 'Start an Analysis' : undefined}
-          onAction={history.length === 0 ? undefined : () => { setSearch(''); setStatusFilter('all') }}
-          actionIcon={history.length === 0 ? 'analysis' : undefined}
+          actionLabel={history.length === 0 ? 'New analysis' : 'Clear filters'}
+          onAction={history.length === 0 ? () => navigate('/analysis') : () => { setSearch(''); setStatusFilter('all') }}
+          actionIcon={history.length === 0 ? 'plus' : 'close'}
         />
       ) : (
-        <Card bodyClassName="p-0">
+        <Card bodyClassName="!p-0">
           <div className="-mx-0 overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-border bg-white/[0.02]">
                 <tr>
-                  <th className="table-th">Analysis</th>
-                  <th className="table-th">Window</th>
-                  <th className="table-th">Regions</th>
+                  <th className="table-th">Area</th>
+                  <th className="table-th">Compared</th>
+                  <th className="table-th text-right">Changed</th>
+                  <th className="table-th text-right">Regions</th>
                   <th className="table-th">Created</th>
                   <th className="table-th">Status</th>
                   <th className="table-th w-28" />
@@ -166,15 +189,23 @@ export default function HistoryPage() {
               <tbody className="divide-y divide-border">
                 {filtered.map((a) => (
                   <tr key={a.analysis_id} className="hover:bg-white/[0.03] transition-colors">
-                    <td className="table-td font-mono text-xs max-w-[200px] truncate">{a.analysis_id}</td>
-                    <td className="table-td text-xs text-ink-secondary">
-                      {a.before_date || '—'} → {a.after_date || '—'}
+                    <td className="table-td max-w-[240px]">
+                      <Link to={`/analysis/${a.analysis_id}`} className="block text-sm font-medium text-ink hover:text-secondary truncate">
+                        {analysisTitle(a)}
+                      </Link>
+                      <span className="block text-[11px] font-mono text-muted truncate">{a.analysis_id}</span>
                     </td>
-                    <td className="table-td text-xs text-ink-secondary">
+                    <td className="table-td text-sm text-ink-secondary whitespace-nowrap">
+                      {formatRange(a.before_date, a.after_date)}
+                    </td>
+                    <td className="table-td text-sm text-ink-secondary text-right tabular-nums">
+                      {formatPct(a.change_summary?.change_pct)}
+                    </td>
+                    <td className="table-td text-sm text-ink-secondary text-right tabular-nums">
                       {a.change_summary?.region_count ?? '—'}
                     </td>
-                    <td className="table-td text-xs text-muted">
-                      {a.created_at ? new Date(a.created_at).toLocaleDateString() : '—'}
+                    <td className="table-td text-sm text-muted whitespace-nowrap">
+                      {formatDate(a.created_at)}
                     </td>
                     <td className="table-td">
                       <StatusBadge status={a.status} />
@@ -191,7 +222,7 @@ export default function HistoryPage() {
                           <button
                             onClick={() => setToDelete(a.analysis_id)}
                             className="icon-btn p-1.5 text-muted hover:text-danger"
-                            aria-label={`Delete ${a.analysis_id}`}
+                            aria-label={`Delete ${analysisTitle(a)}`}
                             title="Delete"
                           >
                             <Icon name="trash" size={15} />

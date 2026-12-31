@@ -1,18 +1,29 @@
 // Maps backend status/stage to friendly progress labels.
 export const STAGE_LABELS = {
   QUEUED: 'Queued',
-  DOWNLOADING: 'Searching & downloading satellite imagery',
-  PREPROCESSING: 'Preprocessing imagery',
+  DOWNLOADING: 'Downloading satellite imagery',
+  PREPROCESSING: 'Masking clouds',
   CHANGE_DETECTION: 'Running change detection',
-  SPECTRAL_ANALYSIS: 'Spectral analysis',
-  RENDERING: 'Rendering output imagery',
-  REPORT_GENERATION: 'Generating AI explanation & report',
-  COMPLETED: 'Complete',
+  SPECTRAL_ANALYSIS: 'Measuring spectral indices',
+  RENDERING: 'Rendering images',
+  REPORT_GENERATION: 'Writing the report',
+  COMPLETED: 'Completed',
   FAILED: 'Failed',
   CANCELLED: 'Cancelled',
 }
 
 export function statusLabel(status) {
+  return STAGE_LABELS[status] || status
+}
+
+/**
+ * The short word used on badges, filters and counters everywhere:
+ * Queued, In progress, Completed, Failed or Cancelled. The detailed stage
+ * (statusLabel) is shown only on the analysis page's progress card.
+ */
+export function statusShort(status) {
+  if (status === 'QUEUED') return 'Queued'
+  if (isRunning(status)) return 'In progress'
   return STAGE_LABELS[status] || status
 }
 

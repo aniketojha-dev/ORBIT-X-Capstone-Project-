@@ -15,7 +15,8 @@ import ErrorBoundary from '../components/ErrorBoundary'
 import { SkeletonCard } from '../components/ui/Skeleton'
 import { Tabs } from '../components/ui/Tabs'
 import MapView, { colorForScore } from '../components/MapView'
-import { formatArea } from '../lib/geo'
+import { analysisTitle, classLabel, formatArea, formatDate, formatDateTime, formatPct, formatRange } from '../lib/format'
+import { useToast } from '../components/ui/Toast'
 import DeleteAnalysisDialog from '../components/analysis/DeleteAnalysisDialog'
 import { useAuth } from '../context/AuthContext'
 
@@ -73,6 +74,7 @@ function normalizeResult(res) {
 }
 
 export default function AnalysisPage() {
+  const toast = useToast()
   const { analysisUid } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -229,17 +231,25 @@ export default function AnalysisPage() {
               <Icon name="arrowLeft" size={13} /> History
             </Link>
           </div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl sm:text-2xl font-bold text-ink font-mono truncate">{result.analysis_id}</h1>
+          <div className="flex items-center gap-3 min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-ink truncate">{analysisTitle(result)}</h1>
             <StatusBadge status={result.status} />
           </div>
-          <p className="text-sm text-muted mt-1">
-            {result.before_date || '—'} → {result.after_date || '—'}
-            {result.created_at && <span className="ml-2">· {new Date(result.created_at).toLocaleString()}</span>}
+          <p className="text-sm text-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{formatRange(result.before_date, result.after_date)}</span>
+            <span aria-hidden="true">·</span>
+            <span>Created {formatDateTime(result.created_at)}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-xs">{result.analysis_id}</span>
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {running && <Button variant="outline" icon="refresh" onClick={fetchResult}>Refresh</Button>}
+        <div className="flex flex-wrap items-center gap-2">
+          {result.status === 'COMPLETED' && (
+            <>
+              <Button variant="outline" icon="download" onClick={() => downloadReport(result)}>Download report</Button>
+              <Button variant="ghost" icon="copy" onClick={() => copySummary(result, toast)}>Copy summary</Button>
+            </>
+          )}
           {!user?.is_demo && canDelete(result.status) && (
             <Button variant="ghost" icon="trash" onClick={() => setConfirmDelete(true)}>
               Delete
@@ -435,51 +445,35 @@ function Results({ result }) {
           </Card>
         </div>
         <div className="space-y-6">
-          <Card title="Scenes">
+          <Card title="Images and method">
             <div className="space-y-3">
-              <SceneLine label="Before" id={result.before_scene_id} date={(result.before_scene_date || result.before_date || '').slice(0, 10)} />
-              <SceneLine label="After" id={result.after_scene_id} date={(result.after_scene_date || result.after_date || '').slice(0, 10)} />
+              <SceneLine label="Before" id={result.before_scene_id} date={result.before_scene_date || result.before_date} />
+              <SceneLine label="After" id={result.after_scene_id} date={result.after_scene_date || result.after_date} />
             </div>
+            {result.models?.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-border">
+                <div className="text-xs text-muted mb-2">Method</div>
+                <div className="flex flex-wrap gap-2">
+                  {result.models.map((m, i) => (
+                    <Badge key={i} tone="outline">
+                      {m && typeof m === 'object' ? [m.name, m.version && `v${m.version}`].filter(Boolean).join(' ') : m}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
           </Card>
           {result.spectral && <SpectralCards spectral={result.spectral} />}
         </div>
       </div>
 
-      {/* AI Intelligence Summary */}
+      {/* Plain-language interpretation */}
       {result.explanation && <AiSummary explanation={result.explanation} />}
 
       {/* Region detail */}
       {result.regions?.length > 0 && <RegionTable regions={result.regions} />}
 
-      {/* Models */}
-      {result.models && result.models.length > 0 && (
-        <Card title="Models">
-          <div className="flex flex-wrap gap-2">
-            {result.models.map((m, i) => {
-              // Models arrive as objects ({name, version, threshold}); tolerate
-              // plain-string models from older payloads too.
-              const label =
-                m && typeof m === 'object'
-                  ? [m.name, m.version && `v${m.version}`, m.threshold != null && `threshold ${m.threshold}`]
-                      .filter(Boolean)
-                      .join(' · ')
-                  : m
-              return <Badge key={i} tone="primary">{label}</Badge>
-            })}
-          </div>
-        </Card>
-      )}
 
-      {/* Full report */}
-      {result.report_markdown && <ReportViewer markdown={result.report_markdown} />}
-
-      {/* Report actions */}
-      <Card title="Report" subtitle="Export a copy of this analysis report.">
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" icon="download" onClick={() => downloadReport(result)}>Export Report</Button>
-          <Button variant="outline" icon="copy" onClick={() => copySummary(result)}>Copy Summary</Button>
-        </div>
-      </Card>
     </>
   )
 }
@@ -495,6 +489,13 @@ function MapBoundary({ children }) {
       {children}
     </ErrorBoundary>
   )
+}
+
+const IMAGE_ALT = {
+  overlay: 'After image with the detected changes highlighted',
+  before: 'True-colour satellite image from the before date',
+  after: 'True-colour satellite image from the after date',
+  mask: 'Change mask: changed pixels in white, unchanged in black',
 }
 
 function ImageryViewer({ images }) {
@@ -536,10 +537,10 @@ function ImageryViewer({ images }) {
     <Card
       title={
         <span className="flex items-center gap-2">
-          <Icon name="image" size={16} className="text-secondary" /> Output Imagery
+          <Icon name="image" size={16} className="text-secondary" /> Images
         </span>
       }
-      subtitle="Rendered change detection output (true-colour composites and change mask)"
+      subtitle="Switch between the change map, the two original images and the change mask."
     >
       <Tabs tabs={tabs} active={active} onChange={setActive} />
       <div className="mt-4">
@@ -550,7 +551,7 @@ function ImageryViewer({ images }) {
           <div className="rounded-xl overflow-hidden neu-inset p-[3px]">
             <img
               src={urls[active]}
-              alt={active}
+              alt={IMAGE_ALT[active]}
               className="w-full h-auto object-contain max-h-[520px] rounded-[0.6rem] bg-inset"
               loading="lazy"
             />
@@ -571,9 +572,9 @@ function SceneLine({ label, id, date }) {
     <div>
       <div className="flex items-center gap-2 mb-1">
         <Badge tone={label === 'Before' ? 'secondary' : 'primary'}>{label}</Badge>
-        {date && <span className="text-xs text-muted">{date}</span>}
+        {date && <span className="text-xs text-muted">{formatDate(date)}</span>}
       </div>
-      <div className="text-xs font-mono text-ink-secondary break-all">{id || 'not set (auto-selected)'}</div>
+      <div className="text-[11px] font-mono text-muted break-all">{id || 'Chosen automatically'}</div>
     </div>
   )
 }
@@ -632,7 +633,7 @@ function AiSummary({ explanation }) {
       title={
         <span className="flex items-center gap-2">
           <Icon name="eye" size={16} className="text-secondary" />
-          AI Intelligence Summary
+          What changed, in plain words
         </span>
       }
       actions={explanation.confidence != null && <Badge tone="secondary">Confidence {explanation.confidence}</Badge>}
@@ -681,7 +682,7 @@ function RegionTable({ regions }) {
   return (
     <Card
       title={`Changed regions (${regions.length})`}
-      subtitle="Highest-confidence change regions"
+      subtitle="Largest changed areas first. Colour shows how strong the change is."
       actions={
         regions.length > 10 && (
           <Button variant="ghost" size="sm" onClick={() => setShowAll((s) => !s)}>
@@ -695,24 +696,20 @@ function RegionTable({ regions }) {
           <thead className="border-b border-border bg-white/[0.02]">
             <tr>
               <th className="table-th">Region</th>
-              <th className="table-th">Area</th>
-              <th className="table-th">Score</th>
-              <th className="table-th">Type</th>
-              <th className="table-th">Signal</th>
+              <th className="table-th text-right">Size</th>
+              <th className="table-th">Change strength</th>
+              <th className="table-th">Likely type</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {shown.map((r) => (
               <tr key={r.region_id} className="hover:bg-white/[0.04]">
                 <td className="table-td font-mono text-xs">{r.region_id}</td>
-                <td className="table-td">{formatArea(r.area_m2 / 1e6)}</td>
+                <td className="table-td text-right tabular-nums">{formatArea(r.area_m2 / 1e6)}</td>
                 <td className="table-td">
                   <ScoreBar score={r.change_score} />
                 </td>
-                <td className="table-td text-xs text-ink-secondary">{formatClass(r.classification)}</td>
-                <td className="table-td">
-                  <span className="inline-block w-3 h-3 rounded-sm" style={{ background: colorForScore(r.change_score) }} />
-                </td>
+                <td className="table-td text-sm text-ink-secondary">{classLabel(r.classification)}</td>
               </tr>
             ))}
           </tbody>
@@ -720,10 +717,6 @@ function RegionTable({ regions }) {
       </div>
     </Card>
   )
-}
-
-function formatClass(c) {
-  return c ? c.replace(/^potential_/, '').replace(/_/g, ' ') : '—'
 }
 
 function ScoreBar({ score }) {
@@ -741,51 +734,41 @@ function ScoreBar({ score }) {
   )
 }
 
-function ReportViewer({ markdown }) {
-  // Minimal markdown render (headings, bold, lists, paragraphs) without deps.
-  const lines = markdown.split('\n')
-  return (
-    <Card title="Full Report">
-      <div className="space-y-2 text-sm text-ink-secondary leading-relaxed max-h-[520px] overflow-y-auto pr-1">
-        {lines.map((line, i) => {
-          const t = line.trim()
-          if (!t) return <div key={i} />
-          if (t.startsWith('### ')) return <h3 key={i} className="text-base font-semibold text-ink pt-2">{t.slice(4)}</h3>
-          if (t.startsWith('## ')) return <h2 key={i} className="text-lg font-semibold text-ink pt-3">{t.slice(3)}</h2>
-          if (t.startsWith('# ')) return <h1 key={i} className="text-xl font-bold text-ink">{t.slice(2)}</h1>
-          if (t.startsWith('- ') || t.startsWith('* ')) return <li key={i} className="ml-5 list-disc">{t.slice(2)}</li>
-          return <p key={i}>{t}</p>
-        })}
-      </div>
-    </Card>
-  )
-}
-
 async function downloadReport(result) {
   const text = [
-    `ORBIT-X Analysis Report`,
-    `Analysis ID: ${result.analysis_id}`,
-    `Created: ${result.created_at || ''}`,
-    `Window: ${result.before_date || ''} → ${result.after_date || ''}`,
+    result.report_markdown || `# ORBIT-X report\n\nAnalysis ${result.analysis_id}`,
     ``,
-    result.report_markdown || '',
+    `---`,
+    `Area: ${analysisTitle(result)}`,
+    `Created: ${formatDateTime(result.created_at)}`,
   ].join('\n')
   const blob = new Blob([text], { type: 'text/markdown' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `orbitx-${result.analysis_id}.md`
+  a.download = `orbitx-${result.analysis_id}-report.md`
   a.click()
   URL.revokeObjectURL(url)
 }
 
-function copySummary(result) {
+function copySummary(result, toast) {
+  const cs = result.change_summary || {}
   const summary = [
-    `Analysis ${result.analysis_id}`,
-    `Status: ${result.status}`,
-    `Overall change: ${result.change_summary?.overall_score ?? ''}`,
-    `Area changed: ${result.change_summary?.change_pct ?? ''}%`,
-    `Regions: ${result.change_summary?.region_count ?? ''}`,
-  ].join('\n')
-  navigator.clipboard?.writeText(summary)
+    `ORBIT-X: ${analysisTitle(result)}`,
+    `Compared: ${formatRange(result.before_date, result.after_date)}`,
+    `Area changed: ${formatPct(cs.change_pct)}${cs.changed_area_km2 != null ? ` (${formatArea(cs.changed_area_km2)})` : ''}`,
+    `Change regions: ${cs.region_count ?? '\u2014'}`,
+    result.explanation?.classification_label ? `Mostly: ${result.explanation.classification_label}` : null,
+    `Analysis ID: ${result.analysis_id}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  if (!navigator.clipboard?.writeText) {
+    toast.error('Your browser blocked copying. Use Download report instead.', { title: 'Could not copy' })
+    return
+  }
+  navigator.clipboard.writeText(summary).then(
+    () => toast.success('Paste it into a message or document.', { title: 'Summary copied' }),
+    () => toast.error('Your browser blocked copying. Use Download report instead.', { title: 'Could not copy' })
+  )
 }

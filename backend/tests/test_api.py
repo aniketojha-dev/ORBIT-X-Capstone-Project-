@@ -31,8 +31,17 @@ def test_validation_errors_use_standard_shape(client):
     assert r.status_code == 422
     err = r.json()["error"]
     assert err["code"] == "VALIDATION_ERROR"
-    assert err["message"].startswith("password:")
+    assert err["message"] == "Password is too short."
     assert err["fields"][0]["field"] == "password"
+
+
+def test_validation_messages_are_plain_english(client):
+    r = client.post(f"{API}/auth/register", json={"email": "x@example.test", "name": "t", "password": "secret-pass-1"})
+    assert r.status_code == 422
+    assert r.json()["error"]["message"] == "Enter a valid email address."
+    r = client.post(f"{API}/auth/register", json={"email": "w@b.co", "name": "t", "password": "abcdefgh"})
+    msg = r.json()["error"]["message"]
+    assert r.status_code == 422 and ":" not in msg.split()[0], msg
 
 
 def test_weak_password_rejected(client):
@@ -116,3 +125,14 @@ def test_image_name_whitelist(client):
         "area_id": area_id, "before_date": "2024-01-01", "after_date": "2024-06-01"}).json()["analysis_id"]
     r = client.get(f"{API}/analyses/{uid}/images/..%2F..%2Forbitx.db", headers=headers)
     assert r.status_code == 404
+
+
+def test_created_at_always_has_a_utc_offset():
+    # SQLite drops time zones; without an offset browsers read the time as
+    # local, so "Created" and "Finished" disagreed by the user's UTC offset.
+    from app.api.analyses import _utc_iso
+    from datetime import datetime, timezone
+
+    assert _utc_iso(datetime(2026, 12, 31, 14, 1)).endswith("+00:00")
+    assert _utc_iso(datetime(2026, 12, 31, 14, 1, tzinfo=timezone.utc)) == "2026-12-31T14:01:00+00:00"
+    assert _utc_iso(None) is None
